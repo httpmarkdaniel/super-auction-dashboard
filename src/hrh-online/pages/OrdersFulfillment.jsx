@@ -195,6 +195,7 @@ function LifecycleBarRow({ label, value, total, color }) {
 
 
 const UNRESOLVED_COLUMNS = [
+  { key: "store", label: "Store" },
   { key: "orderNumber", label: "Order #" },
   { key: "orderStatus", label: "Order Status", render: (r) => <Pill text={r.orderStatus} map={ORDER_STATUS_PILL} /> },
   { key: "paymentStatus", label: "Payment", render: (r) => <Pill text={r.paymentStatus} map={PAYMENT_STATUS_PILL} /> },
@@ -429,7 +430,7 @@ export default function OrdersFulfillment({ filters }) {
           </Panel>
 
           <div id="unresolved-orders-section">
-            <Panel title="Unfulfilled / Unresolved Orders" subtitle="Still awaiting fulfillment after both direct and probable invoice matching" className="mb-4">
+            <Panel title="Unfulfilled / Unresolved Orders" subtitle="Still awaiting fulfillment after both direct and probable invoice matching — HRH Online + North Caloocan Click & Collect" className="mb-4">
               <DataTable
                 columns={UNRESOLVED_COLUMNS}
                 rows={data.unresolvedOrders}

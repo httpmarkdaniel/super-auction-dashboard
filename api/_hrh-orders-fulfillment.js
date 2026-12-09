@@ -284,7 +284,19 @@ function pctDelta(current, previous) {
 // Overview's lifecycle card (imported there) so the two pages can never
 // drift onto different definitions for the same date range.
 // ---------------------------------------------------------------------
-export async function computeHmrphOnlineLifecycle(from, to) {
+// North Caloocan Click & Collect (hmr.ph orders picked up at the branch,
+// live since Nov 2026) lands in the same order table under its own
+// store_name. Its invoices carry order_no but are rung up under several
+// channels (HMRPH ONLINE, HMRPH ONLINE -WALK IN, the odd VIBER), so the
+// direct match ignores channel; the name-based probable pool stays on the
+// two web channels so 90K+ walk-in invoices can't produce false matches.
+export const CLICK_COLLECT_STORE = "NORTH CALOOCAN";
+const CLICK_COLLECT_PROBABLE_CHANNELS = ["HMRPH ONLINE", "HMRPH ONLINE -WALK IN"];
+
+export async function computeHmrphOnlineLifecycle(from, to, { store = HRH_STORE } = {}) {
+  const isClickCollect = store === CLICK_COLLECT_STORE;
+  const directChannelSql = isClickCollect ? "" : "AND sales_channel = {channel:String}";
+  const probableChannelSql = isClickCollect ? "AND sales_channel IN {pchannels:Array(String)}" : "AND sales_channel = {channel:String}";
   // Probable-match candidate pool window — only depends on the function's
   // own from/to (not on any query result), so it's computed up front
   // rather than after directFulfilled/needsProbable like before.
@@ -320,7 +332,7 @@ export async function computeHmrphOnlineLifecycle(from, to) {
             AND toDate(created_at) BETWEEN {from:String} AND {to:String}
           GROUP BY order_number
         `,
-        query_params: { store: HRH_STORE, from, to },
+        query_params: { store, from, to },
         format: "JSONEachRow",
       })
       .then((r) => r.json()),
@@ -333,10 +345,10 @@ export async function computeHmrphOnlineLifecycle(from, to) {
         query: `
           SELECT DISTINCT order_no
           FROM xv3.mart_net_sales
-          WHERE store_name = {store:String} AND sales_channel = {channel:String} AND transaction_type = 'sale'
+          WHERE store_name = {store:String} ${directChannelSql} AND transaction_type = 'sale'
             AND order_no IS NOT NULL AND order_no != ''
         `,
-        query_params: { store: HRH_STORE, channel: HMRPH_CHANNEL },
+        query_params: { store, channel: HMRPH_CHANNEL },
         format: "JSONEachRow",
       })
       .then((r) => r.json()),
@@ -353,12 +365,12 @@ export async function computeHmrphOnlineLifecycle(from, to) {
             any(customer_lastname) AS ln,
             sum(net_sales_amount) AS amount
           FROM xv3.mart_net_sales
-          WHERE store_name = {store:String} AND sales_channel = {channel:String} AND transaction_type = 'sale'
+          WHERE store_name = {store:String} ${probableChannelSql} AND transaction_type = 'sale'
             AND (order_no IS NULL OR order_no = '')
             AND transaction_date BETWEEN {from:String} AND {to:String}
           GROUP BY invoice_no
         `,
-        query_params: { store: HRH_STORE, channel: HMRPH_CHANNEL, from: extendedFrom, to: extendedTo },
+        query_params: { store, channel: HMRPH_CHANNEL, pchannels: CLICK_COLLECT_PROBABLE_CHANNELS, from: extendedFrom, to: extendedTo },
         format: "JSONEachRow",
       })
       .then((r) => r.json()),
@@ -840,7 +852,10 @@ export async function handleOrdersFulfillment(req, res) {
     // are plain (from, to) functions already, so the previous period is
     // just a second call with a shifted window, run in the same Promise.all
     // rather than a second round-trip.
-    const [m, returns, mPrev, returnsPrev, mTrailing, returnsTrendTrailingRows] = await Promise.all([
+    const [mClickCollect, m, returns, mPrev, returnsPrev, mTrailing, returnsTrendTrailingRows] = await Promise.all([
+      // North Caloocan Click & Collect — only feeds the Unfulfilled table
+      // (rows tagged with their store); HRH Online's KPIs stay HRH-only.
+      fulfillmentUnsupported ? Promise.resolve(null) : computeHmrphOnlineLifecycle(range_.from, range_.to, { store: CLICK_COLLECT_STORE }),
       fulfillmentUnsupported ? Promise.resolve(null) : computeHmrphOnlineLifecycle(range_.from, range_.to),
       computeReturnsAnalysis(range_.from, range_.to, channels),
       fulfillmentUnsupported ? Promise.resolve(null) : computeHmrphOnlineLifecycle(comparison.from, comparison.to),
@@ -1157,8 +1172,9 @@ export async function handleOrdersFulfillment(req, res) {
     // phone before handing them to the courier (business-confirmed, not
     // a data gap), so they're labeled distinctly from a genuinely stuck
     // order (e.g. Paid with no invoice for a while, like order 250960).
-    const unresolvedOrders = [
-      ...m.noInvoiceUnresolved.map((o) => ({
+    const unresolvedRows = (lc, storeLabel, pendingReason) => [
+      ...lc.noInvoiceUnresolved.map((o) => ({
+        store: storeLabel,
         orderNumber: o.order_number,
         orderStatus: o.order_status,
         paymentStatus: o.payment_status,
@@ -1166,12 +1182,10 @@ export async function handleOrdersFulfillment(req, res) {
         orderDate: o.created_at,
         amount: o.net_total,
         probableInvoice: null,
-        reason:
-          o.payment_status === "Pending"
-            ? "COD — awaiting phone confirmation before courier handoff"
-            : "No invoice or probable match found",
+        reason: o.payment_status === "Pending" ? pendingReason : "No invoice or probable match found",
       })),
-      ...m.ambiguousUnresolved.map((o) => ({
+      ...lc.ambiguousUnresolved.map((o) => ({
+        store: storeLabel,
         orderNumber: o.order_number,
         orderStatus: o.order_status,
         paymentStatus: o.payment_status,
@@ -1181,6 +1195,12 @@ export async function handleOrdersFulfillment(req, res) {
         probableInvoice: null,
         reason: "Ambiguous — multiple possible invoice matches for this customer, not force-matched",
       })),
+    ];
+    const unresolvedOrders = [
+      ...unresolvedRows(m, "HRH Online", "COD — awaiting phone confirmation before courier handoff"),
+      ...(mClickCollect
+        ? unresolvedRows(mClickCollect, "North Caloocan (Click & Collect)", "Pay at pickup — not yet collected / invoiced")
+        : []),
     ].sort((a, b) => (a.orderDate < b.orderDate ? -1 : 1));
 
     res.setHeader("Cache-Control", "no-store");
