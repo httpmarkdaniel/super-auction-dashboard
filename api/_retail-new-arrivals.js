@@ -177,6 +177,28 @@ function tile(item) {
   </td>`;
 }
 
+// For the Resend automation "HMR Retail - Daily New Arrivals" (template
+// alias hmr-retail-new-arrivals): the event payload carries the item grid
+// and the "N more" line as ready-made HTML; Resend fills in the rest of the
+// email and the unsubscribe link (NEW ARRIVALS topic).
+export const EVENT_NAME = "retail.new_arrivals";
+export function eventPayload({ category, items, date }) {
+  const shown = items.slice(0, MAX_ITEMS);
+  const cat = titleCase(category);
+  const rows = [];
+  for (let i = 0; i < shown.length; i += 2) rows.push(`<tr>${tile(shown[i])}${tile(shown[i + 1])}</tr>`);
+  const extra = items.length - shown.length;
+  return {
+    CATEGORY: cat,
+    DATE_LABEL: prettyDate(date),
+    ITEM_COUNT: items.length,
+    ITEMS_HTML: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows.join("")}</table>`,
+    MORE_HTML: extra > 0
+      ? `${extra} more ${esc(cat)} item${extra === 1 ? " was" : "s were"} added that day. <a href="${SITE}" style="color:#0b2a5b;font-weight:600;">Browse hmr.ph</a>`
+      : "",
+  };
+}
+
 // One email for one category. `unsubscribeUrl` goes in the footer.
 export function renderEmail({ category, items, date, unsubscribeUrl }) {
   const shown = items.slice(0, MAX_ITEMS);
