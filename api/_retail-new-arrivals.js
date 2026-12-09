@@ -17,6 +17,7 @@
 // Underscore-prefixed: the Hobby plan's 12-function cap is full, so this is
 // dispatched from an existing api file.
 
+export const FROM = "HMR Philippines <info@hmr.ph>"; // user, 2026-12-09
 export const SITE = "https://hmr.ph";
 export const LOGO_URL = "https://hmr.ph/images/redesign/hmr-ph-logo.png";
 export const MAX_ITEMS = 12;
