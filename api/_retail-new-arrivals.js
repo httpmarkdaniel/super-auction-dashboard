@@ -193,6 +193,16 @@ export function eventPayload({ category, items, date }) {
     DATE_LABEL: prettyDate(date),
     ITEM_COUNT: items.length,
     ITEMS_HTML: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows.join("")}</table>`,
+    // Plain-text part (the template's text version reads this, so the
+    // text part never shows raw HTML — a spam signal).
+    ITEMS_TEXT:
+      shown.map((it) => `- ${it.name} | PHP ${it.price.toLocaleString("en-PH", { minimumFractionDigits: 2 })} | ${storeLabel(it.store)}
+  ${it.url}`).join("
+
+") +
+      (extra > 0 ? `
+
+${extra} more ${cat} item${extra === 1 ? " was" : "s were"} added that day: ${SITE}` : ""),
     MORE_HTML: extra > 0
       ? `${extra} more ${esc(cat)} item${extra === 1 ? " was" : "s were"} added that day. <a href="${SITE}" style="color:#0b2a5b;font-weight:600;">Browse hmr.ph</a>`
       : "",
