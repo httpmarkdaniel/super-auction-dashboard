@@ -18,6 +18,10 @@
 //   pilot each address in NA_PILOT_TO gets ONE email: the day's category
 //         with the most customers (what a real customer would get)
 //   live  every customer whose Primary Category of Interest got new items
+//   test  manual only (action=run&mode=test): ONE email per category that
+//         has customers, all to NA_TEST_TO, subject prefixed [TEST]
+//         (user, 2026-12-10: "send a test email for me first to all
+//         categories"). Never logged as pilot/live; can repeat.
 // Going live is the user's call (rollout: sample → pilot → live).
 //
 // Unsubscribes are kept in Vercel Blob (na-unsub/<sha256(email)>), one file
@@ -88,7 +92,7 @@ function buildMessage({ email, category, items, date, mode }) {
   return {
     from: FROM,
     to: [email],
-    subject: subjectFor(category, date, items.length),
+    subject: (mode === "test" ? "[TEST] " : "") + subjectFor(category, date, items.length),
     html: renderEmail({ category, items, date, unsubscribeUrl: unsub }),
     text: renderText({ category, items, date, unsubscribeUrl: unsub }),
     headers: {
@@ -125,11 +129,11 @@ async function sendBatch(messages, idempotencyKey) {
 
 export async function runNewArrivals(client, { date = manilaToday(), mode = process.env.NA_MODE || "off", force = false } = {}) {
   const startedAt = new Date().toISOString();
-  if (!["pilot", "live"].includes(mode)) return { date, mode, skipped: "NA_MODE is off" };
+  if (!["pilot", "live", "test"].includes(mode)) return { date, mode, skipped: "NA_MODE is off" };
   if (!process.env.RESEND_API_KEY) throw new Error("RESEND_API_KEY is not set");
 
   const previous = await readRun(date, mode);
-  if (previous?.finished && !(force && mode === "pilot")) return { date, mode, skipped: "already sent for this date", previous };
+  if (previous?.finished && mode !== "test" && !(force && mode === "pilot")) return { date, mode, skipped: "already sent for this date", previous };
 
   const fromDate = windowStart(date);
   const byCat = await getNewArrivals(client, date, fromDate);
@@ -139,7 +143,11 @@ export async function runNewArrivals(client, { date = manilaToday(), mode = proc
   for (const r of recipients) perCat[r.category] = (perCat[r.category] || 0) + 1;
 
   let jobs;
-  if (mode === "pilot") {
+  if (mode === "test") {
+    const to = String(process.env.NA_TEST_TO || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+    const cats = Object.entries(perCat).sort((a, b) => b[1] - a[1]).map(([c]) => c);
+    jobs = to.flatMap((email) => cats.map((category) => ({ email, category })));
+  } else if (mode === "pilot") {
     const pilot = String(process.env.NA_PILOT_TO || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
     const top = Object.entries(perCat).sort((a, b) => b[1] - a[1])[0]?.[0] || categories[0];
     jobs = top ? pilot.map((email) => ({ email, category: top })) : [];
@@ -167,7 +175,7 @@ export async function runNewArrivals(client, { date = manilaToday(), mode = proc
   for (let i = 0; i < jobs.length; i += BATCH) {
     const chunk = jobs.slice(i, i + BATCH);
     const messages = chunk.map((j) => buildMessage({ ...j, items: byCat.get(j.category).slice(0, MAX_ITEMS), date, mode }));
-    const key = `retail-na-${mode}-${date}-${i / BATCH}${force ? "-f" + Date.now() : ""}`;
+    const key = `retail-na-${mode}-${date}-${i / BATCH}${force || mode === "test" ? "-f" + Date.now() : ""}`;
     const r = await sendBatch(messages, key);
     if (r.ok) summary.sent += chunk.length;
     else summary.failed.push({ batch: i / BATCH, count: chunk.length, status: r.status, error: r.error });
@@ -210,7 +218,8 @@ export async function handleRetailNewArrivals(req, res, client) {
 
     if (action === "run") {
       const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || "")) ? req.query.date : undefined;
-      const mode = req.query.mode === "pilot" ? "pilot" : undefined; // manual runs can only force pilot, never live
+      // Manual runs may pick pilot or test, never live.
+      const mode = ["pilot", "test"].includes(req.query.mode) ? req.query.mode : undefined;
       return res.status(200).json(await runNewArrivals(client, { date, mode, force: req.query.force === "1" }));
     }
     if (action === "status") {
