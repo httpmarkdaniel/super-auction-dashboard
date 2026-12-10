@@ -195,11 +195,9 @@ export async function runNewArrivals(client, { date = manilaToday(), mode = proc
   }
   summary.finished = new Date().toISOString();
   await writeRun(date, mode, summary);
-  // A forced/test re-send adds to the day's log instead of replacing it, so
-  // emails already sent that day stay in the tracking report.
-  const logPath = `na-runs/${date}-${mode}-emails.json`;
-  const earlier = force || mode === "test" ? (await getJson(logPath)) || [] : [];
-  await putJson(logPath, [...earlier, ...log]);
+  // Only real customer sends are tracked (user, 2026-12-10: pilot/test
+  // emails "dont need to track that").
+  if (mode === "live") await putJson(`na-runs/${date}-${mode}-emails.json`, log);
   return summary;
 }
 
@@ -342,7 +340,7 @@ export async function handleRetailNewArrivals(req, res, client) {
     if (action === "report") {
       // Aggregates only (no addresses), same openness as the other dashboard data.
       const d = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : null);
-      const mode = ["live", "pilot", "test"].includes(req.query.mode) ? req.query.mode : "live";
+      const mode = "live";
       const today = manilaToday();
       return res.status(200).json(await newArrivalsReport({ from: d(req.query.from) || today.slice(0, 8) + "01", to: d(req.query.to) || today, mode }));
     }

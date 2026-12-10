@@ -12,13 +12,8 @@ import { resolveDateRange } from "../dateRange";
 // whole december will appear as one entity only"). Numbers are Resend's own
 // per-email metrics, added up per category — see newArrivalsReport() in
 // api/_retail-new-arrivals-send.js. Uses the Date Range filter above;
-// Segment/Store don't apply (the email isn't per store).
-const MODES = [
-  { key: "live", label: "Live" },
-  { key: "pilot", label: "Pilot" },
-  { key: "test", label: "Test" },
-];
-
+// Segment/Store don't apply (the email isn't per store). Real customer
+// sends only; pilot/test emails are not tracked (user, 2026-12-10).
 const rate = (n, d) => (d > 0 ? (100 * n) / d : null);
 
 const columns = [
@@ -34,7 +29,6 @@ const columns = [
 
 export default function NewArrivalsEmail({ filters }) {
   const range = useMemo(() => resolveDateRange(filters.dateRange), [filters.dateRange]);
-  const [mode, setMode] = useState("live");
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -43,7 +37,7 @@ export default function NewArrivalsEmail({ filters }) {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    const qs = new URLSearchParams({ type: "retail-new-arrivals", action: "report", from: range.from, to: range.to, mode });
+    const qs = new URLSearchParams({ type: "retail-new-arrivals", action: "report", from: range.from, to: range.to });
     fetch(`/api/overview?${qs}`, { signal: controller.signal })
       .then(async (res) => {
         const json = await res.json().catch(() => ({}));
@@ -53,24 +47,11 @@ export default function NewArrivalsEmail({ filters }) {
       .catch((err) => err.name !== "AbortError" && setError(err.message || String(err)))
       .finally(() => setLoading(false));
     return () => controller.abort();
-  }, [range.from, range.to, mode]);
+  }, [range.from, range.to]);
 
   const t = data?.totals;
   return (
     <div>
-      <div className="flex gap-2 mb-4">
-        {MODES.map((m) => (
-          <button
-            key={m.key}
-            type="button"
-            onClick={() => setMode(m.key)}
-            className="uf-control"
-            style={mode === m.key ? { background: retail.ink, color: "#fff" } : undefined}
-          >
-            {m.label}
-          </button>
-        ))}
-      </div>
 
       {loading && <LoadingState label="Loading email tracking… (first load of a send can take a minute)" />}
       {error && <ErrorState label={`Couldn't load email tracking: ${error}`} />}
