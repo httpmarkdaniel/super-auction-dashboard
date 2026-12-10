@@ -96,7 +96,7 @@ function buildMessage({ email, category, items, date, mode }) {
   return {
     from: FROM,
     to: [email],
-    subject: (mode === "test" ? "[TEST] " : "") + subjectFor(category, date, items.length),
+    subject: (mode === "test" ? "[TEST] " : "") + subjectFor(category, date, items),
     html: renderEmail({ category, items, date, unsubscribeUrl: unsub }),
     text: renderText({ category, items, date, unsubscribeUrl: unsub }),
     headers: {

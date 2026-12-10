@@ -310,9 +310,17 @@ export function seeMoreUrl(items) {
   return `${SITE}/search/offers/new-arrivals` + (id ? `#/?page=1&sub_categories=${id}` : "");
 }
 
-export function subjectFor(category, date, count) {
+// Price-first subject (user, 2026-12-10): "Power Tools from ₱1,299: 10 new
+// arrivals at HMR" / "Accessories from ₱499: new arrival at HMR". `items` =
+// the items shown in the email; "from" = the lowest price among them.
+export function subjectFor(category, date, items) {
   const cat = titleCase(category);
-  return count ? `${count} new in ${cat} at HMR` : `New in ${cat} at HMR - ${prettyDate(date)}`;
+  const list = Array.isArray(items) ? items : [];
+  const prices = list.map((it) => Number(it.price)).filter((n) => n > 0);
+  const from = prices.length ? ` from ₱${Math.min(...prices).toLocaleString("en-PH", { maximumFractionDigits: 0 })}` : "";
+  const n = list.length;
+  if (!n) return `New ${cat} at HMR - ${prettyDate(date)}`;
+  return `${cat}${from}: ${n === 1 ? "new arrival" : `${n} new arrivals`} at HMR`;
 }
 
 // One email for one category. `unsubscribeUrl` goes in the footer.
@@ -333,7 +341,7 @@ export function renderEmail({ category, items, date, unsubscribeUrl }) {
   const footLink = (label, url, c) => `<a href="${esc(track(url, c))}" style="color:#c9d6ea;text-decoration:none;">${label}</a>`;
 
   return `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(subjectFor(category, date, items.length))}</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(subjectFor(category, date, items.slice(0, MAX_ITEMS)))}</title>
 <style>
 @media only screen and (max-width:620px){
   .wrap{width:100% !important;}
