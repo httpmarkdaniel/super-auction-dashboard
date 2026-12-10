@@ -20,10 +20,9 @@
 export const FROM = "HMR Philippines <info@hmr.ph>"; // user, 2026-12-09
 export const SITE = "https://hmr.ph";
 export const LOGO_URL = "https://hmr.ph/images/redesign/hmr-ph-logo.png";
-// Every new item in the customer's category (user, 2026-12-10: "just show the
-// category they're interested in"). 30 keeps the email under Gmail's ~102 KB
-// clipping limit; only a rare day has more (Dec 1-9: Chairs 51 on Dec 5).
-export const MAX_ITEMS = 30;
+// Top 10 by stock, then a "See More" button to browse the rest (user,
+// 2026-12-10).
+export const MAX_ITEMS = 10;
 
 const EMAIL_RE = "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$";
 
@@ -43,7 +42,7 @@ async function query(client, sql, params) {
 
 // Items barcoded on `date` (YYYY-MM-DD, Manila) that are live on hmr.ph,
 // grouped by category_name. Returns Map<category, item[]>, items sorted by
-// price, highest first.
+// hmr.ph stock (posting quantity), most first, then price.
 // `fromDate` (default `date`) widens the window to several days: the email goes
 // out Tue/Thu/Sat and covers everything barcoded since the previous send.
 export async function getNewArrivals(client, date, fromDate = date) {
@@ -69,6 +68,7 @@ export async function getNewArrivals(client, date, fromDate = date) {
           argMax(slug, updated_at) AS slug,
           argMax(banner, updated_at) AS banner,
           argMax(unit_price, updated_at) AS price,
+          argMax(quantity, updated_at) AS stock,
           argMax(published_date, updated_at) AS pub,
           argMax(unpublished_date, updated_at) AS unpub,
           argMax(deleted_at, updated_at) AS del,
@@ -77,7 +77,7 @@ export async function getNewArrivals(client, date, fromDate = date) {
         WHERE posting_id IN (SELECT posting_id FROM pi)
         GROUP BY posting_id)
     SELECT inv.barcode AS barcode, inv.category AS category, inv.store AS store,
-      p.posting_id AS posting_id, p.name AS name, p.slug AS slug, p.banner AS banner, p.price AS price
+      p.posting_id AS posting_id, p.name AS name, p.slug AS slug, p.banner AS banner, p.price AS price, p.stock AS stock
     FROM inv
     JOIN pi ON pi.sku = inv.barcode
     JOIN p ON p.posting_id = pi.posting_id
@@ -98,12 +98,14 @@ export async function getNewArrivals(client, date, fromDate = date) {
       url: `${SITE}/product/${encodeURIComponent(r.slug)}`,
       image: r.banner ? (String(r.banner).startsWith("http") ? r.banner : SITE + r.banner) : "",
       price: Number(r.price) || 0,
+      stock: Number(r.stock) || 0,
       store: r.store || "",
     };
     if (!byCat.has(r.category)) byCat.set(r.category, []);
     byCat.get(r.category).push(item);
   }
-  for (const items of byCat.values()) items.sort((a, b) => b.price - a.price);
+  // Most stock first (user, 2026-12-10: "top 10 with the most stock"), then price.
+  for (const items of byCat.values()) items.sort((a, b) => b.stock - a.stock || b.price - a.price);
   return byCat;
 }
 
@@ -353,7 +355,7 @@ export function renderEmail({ category, items, date, unsubscribeUrl }) {
       <div style="font-size:0;line-height:0;text-align:center;"><!--[if mso]><table role="presentation" width="530" cellpadding="0" cellspacing="0"><![endif]-->${rows.join("")}<!--[if mso]></table><![endif]--></div>
     </td></tr>
     <tr><td class="px" align="center" style="padding:6px 40px 34px;">
-      <a href="${esc(track(SITE + "/search/offers/new-arrivals", "cta_primary"))}" style="display:inline-block;background-color:${NAVY};border:1px solid ${NAVY};color:#ffffff;font:900 17px/20px ${HEAVY};letter-spacing:1px;text-transform:uppercase;text-decoration:none;padding:17px 40px;border-radius:4px;">Shop all new arrivals</a>
+      <a href="${esc(track(SITE + "/search/offers/new-arrivals", "cta_primary"))}" style="display:inline-block;background-color:${NAVY};border:1px solid ${NAVY};color:#ffffff;font:900 17px/20px ${HEAVY};letter-spacing:1px;text-transform:uppercase;text-decoration:none;padding:17px 40px;border-radius:4px;">See More</a>
     </td></tr>
     <tr><td class="px" align="center" style="background-color:${NAVY};padding:36px 40px;">
       <p style="margin:0 0 12px;font:900 28px/34px ${HEAVY};color:#ffffff;letter-spacing:-0.6px;text-transform:uppercase;">Real brands.<br><span style="color:${ORANGE};">Surplus prices.</span></p>
@@ -384,7 +386,7 @@ export function renderText({ category, items, date, unsubscribeUrl }) {
   return [
     `New Arrivals - ${prettyDate(date)}`,
     lines.join("\n\n"),
-    `Shop all new arrivals: ${SITE}/search/offers/new-arrivals`,
+    `See More: ${SITE}/search/offers/new-arrivals`,
     `HMR Philippines - hmr.ph\nPrices are as listed on hmr.ph on the day this email was sent and may change.\nYou are receiving this because you have bought ${cat} items from HMR. Unsubscribe: ${unsubscribeUrl}`,
   ].filter(Boolean).join("\n\n");
 }
