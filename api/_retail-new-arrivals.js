@@ -240,28 +240,28 @@ const ORANGE = "#f97316";
 const ORANGE_TEXT = "#e0590b"; // orange dark enough for small text on white
 
 function catalogCell(item) {
-  if (!item) return `<td width="50%" style="padding:8px;"></td>`;
+  if (!item) return `<td width="33%" style="padding:5px;"></td>`;
   const { name, condition } = cleanName(item.name);
   const meta = [condition, storeLabel(item.store)].filter(Boolean).join(" &middot; ");
-  return `<td width="50%" valign="top" style="padding:8px;height:100%;">
-    <table role="presentation" width="100%" height="100%" cellpadding="0" cellspacing="0" style="height:100%;background:#ffffff;border:1px solid #e3e8ef;border-radius:6px;">
+  return `<td width="33%" valign="top" style="padding:5px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e3e8ef;border-radius:5px;">
       <tr><td style="padding:0;">
-        <!-- Every photo fills the same 254x190 box (cover crop, centred). The photo is a
+        <!-- Every photo fills the same 170x128 box (cover crop, centred). The photo is a
              background so clients crop it instead of shrinking it; Outlook for Windows
              ignores backgrounds, so it gets the plain image at the same size instead. -->
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-          <td height="190" background="${esc(item.image)}" bgcolor="#eef1f6" style="height:190px;background-color:#eef1f6;background-image:url('${esc(item.image)}');background-size:cover;background-position:center center;background-repeat:no-repeat;border-radius:6px 6px 0 0;">
-            <!--[if mso]><img src="${esc(item.image)}" alt="${esc(name)}" width="254" height="190" style="display:block;width:254px;height:190px;"><![endif]-->
-            <a href="${esc(item.url)}" title="${esc(name)}" style="display:block;height:190px;line-height:190px;font-size:0;text-decoration:none;">&nbsp;</a>
+          <td height="128" background="${esc(item.image)}" bgcolor="#eef1f6" style="height:128px;background-color:#eef1f6;background-image:url('${esc(item.image)}');background-size:cover;background-position:center center;background-repeat:no-repeat;border-radius:5px 5px 0 0;">
+            <!--[if mso]><img src="${esc(item.image)}" alt="${esc(name)}" width="170" height="128" style="display:block;width:170px;height:128px;"><![endif]-->
+            <a href="${esc(item.url)}" title="${esc(name)}" style="display:block;height:128px;line-height:128px;font-size:0;text-decoration:none;">&nbsp;</a>
           </td>
         </tr></table>
       </td></tr>
-      <tr><td valign="top" style="padding:14px 14px 16px;border-top:3px solid ${ORANGE};height:100%;">
-        <!-- Three lines reserved for the name so cards in a row end level. -->
-        <p style="margin:0;height:60px;max-height:60px;overflow:hidden;font:400 14px/20px Arial,Helvetica,sans-serif;color:#1f2933;"><a href="${esc(item.url)}" style="color:#1f2933;text-decoration:none;">${esc(name)}</a></p>
-        <p style="margin:8px 0 0;font:700 17px/22px Arial,Helvetica,sans-serif;color:${NAVY};">${pesoShort(item.price)}</p>
-        <p style="margin:2px 0 0;font:400 12px/18px Arial,Helvetica,sans-serif;color:#7b8794;">${meta}</p>
-        <p style="margin:10px 0 0;font:700 13px/18px Arial,Helvetica,sans-serif;"><a href="${esc(item.url)}" style="color:${ORANGE_TEXT};text-decoration:none;">See details &rarr;</a></p>
+      <tr><td valign="top" style="padding:9px 10px 11px;border-top:2px solid ${ORANGE};">
+        <!-- Two lines reserved for the name so cards in a row end level. -->
+        <p style="margin:0;height:34px;max-height:34px;overflow:hidden;font:400 12px/17px Arial,Helvetica,sans-serif;color:#1f2933;"><a href="${esc(item.url)}" style="color:#1f2933;text-decoration:none;">${esc(name)}</a></p>
+        <p style="margin:6px 0 0;font:700 15px/19px Arial,Helvetica,sans-serif;color:${NAVY};">${pesoShort(item.price)}</p>
+        <p style="margin:1px 0 0;height:15px;max-height:15px;overflow:hidden;font:400 11px/15px Arial,Helvetica,sans-serif;color:#7b8794;">${meta}</p>
+        <p style="margin:6px 0 0;font:700 12px/16px Arial,Helvetica,sans-serif;"><a href="${esc(item.url)}" style="color:${ORANGE_TEXT};text-decoration:none;">See details &rarr;</a></p>
       </td></tr>
     </table>
   </td>`;
@@ -277,7 +277,7 @@ export function renderEmail({ category, items, date, unsubscribeUrl }) {
   const shown = items.slice(0, MAX_ITEMS);
   const cat = titleCase(category);
   const rows = [];
-  for (let i = 0; i < shown.length; i += 2) rows.push(`<tr>${catalogCell(shown[i])}${catalogCell(shown[i + 1])}</tr>`);
+  for (let i = 0; i < shown.length; i += 3) rows.push(`<tr>${catalogCell(shown[i])}${catalogCell(shown[i + 1])}${catalogCell(shown[i + 2])}</tr>`);
   const sans = "Arial,Helvetica,sans-serif";
 
   return `<!DOCTYPE html>
@@ -300,10 +300,10 @@ export function renderEmail({ category, items, date, unsubscribeUrl }) {
       <p style="margin:8px 0 0;font:400 32px/38px Georgia,'Times New Roman',serif;color:#ffffff;">New Arrivals</p>
       <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:14px;"><tr><td width="44" height="3" style="width:44px;height:3px;background:${ORANGE};font-size:0;line-height:0;">&nbsp;</td></tr></table>
     </td></tr>
-    <tr><td style="padding:20px 20px 8px;background:#f6f8fb;">
+    <tr><td style="padding:16px 18px 6px;background:#f6f8fb;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows.join("")}</table>
     </td></tr>
-    <tr><td align="center" style="padding:18px 28px 34px;background:#f6f8fb;">
+    <tr><td align="center" style="padding:12px 28px 26px;background:#f6f8fb;">
       <a href="${SITE}" style="display:inline-block;background:${ORANGE};color:#ffffff;font:700 15px/1 ${sans};text-decoration:none;padding:15px 34px;border-radius:4px;">Browse hmr.ph</a>
     </td></tr>
     <tr><td style="background:${NAVY};padding:24px 28px 28px;font:400 12px/20px ${sans};color:#c6d0e0;">
