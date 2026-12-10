@@ -69,6 +69,7 @@ export async function getNewArrivals(client, date, fromDate = date) {
           argMax(banner, updated_at) AS banner,
           argMax(unit_price, updated_at) AS price,
           argMax(quantity, updated_at) AS stock,
+          argMax(categories, updated_at) AS site_cats,
           argMax(published_date, updated_at) AS pub,
           argMax(unpublished_date, updated_at) AS unpub,
           argMax(deleted_at, updated_at) AS del,
@@ -77,7 +78,7 @@ export async function getNewArrivals(client, date, fromDate = date) {
         WHERE posting_id IN (SELECT posting_id FROM pi)
         GROUP BY posting_id)
     SELECT inv.barcode AS barcode, inv.category AS category, inv.store AS store,
-      p.posting_id AS posting_id, p.name AS name, p.slug AS slug, p.banner AS banner, p.price AS price, p.stock AS stock
+      p.posting_id AS posting_id, p.name AS name, p.slug AS slug, p.banner AS banner, p.price AS price, p.stock AS stock, p.site_cats AS site_cats
     FROM inv
     JOIN pi ON pi.sku = inv.barcode
     JOIN p ON p.posting_id = pi.posting_id
@@ -99,6 +100,9 @@ export async function getNewArrivals(client, date, fromDate = date) {
       image: r.banner ? (String(r.banner).startsWith("http") ? r.banner : SITE + r.banner) : "",
       price: Number(r.price) || 0,
       stock: Number(r.stock) || 0,
+      // hmr.ph's own category id (cms categories, e.g. [945] = Power Tools):
+      // the New Arrivals page filters on it (#/?sub_categories=945).
+      siteCat: (String(r.site_cats || "").match(/\d+/) || [""])[0],
       store: r.store || "",
     };
     if (!byCat.has(r.category)) byCat.set(r.category, []);
@@ -296,6 +300,16 @@ function catalogCell(item, n) {
   </div></div><!--[if mso]></td><![endif]-->`;
 }
 
+// "See More" = hmr.ph New Arrivals filtered to the customer's category
+// (user, 2026-12-10). The category id is the one most of the items carry;
+// with none, the unfiltered page.
+export function seeMoreUrl(items) {
+  const n = {};
+  for (const it of items) if (it.siteCat) n[it.siteCat] = (n[it.siteCat] || 0) + 1;
+  const id = Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0];
+  return `${SITE}/search/offers/new-arrivals` + (id ? `#/?page=1&sub_categories=${id}` : "");
+}
+
 export function subjectFor(category, date, count) {
   const cat = titleCase(category);
   return count ? `${count} new in ${cat} at HMR` : `New in ${cat} at HMR - ${prettyDate(date)}`;
@@ -355,7 +369,7 @@ export function renderEmail({ category, items, date, unsubscribeUrl }) {
       <div style="font-size:0;line-height:0;text-align:center;"><!--[if mso]><table role="presentation" width="530" cellpadding="0" cellspacing="0"><![endif]-->${rows.join("")}<!--[if mso]></table><![endif]--></div>
     </td></tr>
     <tr><td class="px" align="center" style="padding:6px 40px 34px;">
-      <a href="${esc(track(SITE + "/search/offers/new-arrivals", "cta_primary"))}" style="display:inline-block;background-color:${NAVY};border:1px solid ${NAVY};color:#ffffff;font:900 17px/20px ${HEAVY};letter-spacing:1px;text-transform:uppercase;text-decoration:none;padding:17px 40px;border-radius:4px;">See More</a>
+      <a href="${esc(track(seeMoreUrl(items), "cta_primary"))}" style="display:inline-block;background-color:${NAVY};border:1px solid ${NAVY};color:#ffffff;font:900 17px/20px ${HEAVY};letter-spacing:1px;text-transform:uppercase;text-decoration:none;padding:17px 40px;border-radius:4px;">See More</a>
     </td></tr>
     <tr><td class="px" align="center" style="background-color:${NAVY};padding:36px 40px;">
       <p style="margin:0 0 12px;font:900 28px/34px ${HEAVY};color:#ffffff;letter-spacing:-0.6px;text-transform:uppercase;">Real brands.<br><span style="color:${ORANGE};">Surplus prices.</span></p>
@@ -386,7 +400,7 @@ export function renderText({ category, items, date, unsubscribeUrl }) {
   return [
     `New Arrivals - ${prettyDate(date)}`,
     lines.join("\n\n"),
-    `See More: ${SITE}/search/offers/new-arrivals`,
+    `See More: ${seeMoreUrl(items)}`,
     `HMR Philippines - hmr.ph\nPrices are as listed on hmr.ph on the day this email was sent and may change.\nYou are receiving this because you have bought ${cat} items from HMR. Unsubscribe: ${unsubscribeUrl}`,
   ].filter(Boolean).join("\n\n");
 }
