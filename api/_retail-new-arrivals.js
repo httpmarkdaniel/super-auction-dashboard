@@ -44,7 +44,9 @@ async function query(client, sql, params) {
 // Items barcoded on `date` (YYYY-MM-DD, Manila) that are live on hmr.ph,
 // grouped by category_name. Returns Map<category, item[]>, items sorted by
 // price, highest first.
-export async function getNewArrivals(client, date) {
+// `fromDate` (default `date`) widens the window to several days: the email goes
+// out Tue/Thu/Sat and covers everything barcoded since the previous send.
+export async function getNewArrivals(client, date, fromDate = date) {
   const rows = await query(
     client,
     `WITH inv AS (
@@ -53,7 +55,7 @@ export async function getNewArrivals(client, date) {
           any(store_name) AS store,
           min(created_time) AS barcoded_at
         FROM xv3.mart_level_of_inventory
-        WHERE toDate(created_time) = toDate({date:String})
+        WHERE toDate(created_time) BETWEEN toDate({fromDate:String}) AND toDate({date:String})
           AND category_name IS NOT NULL AND category_name != ''
         GROUP BY barcode),
       pi AS (
@@ -81,7 +83,7 @@ export async function getNewArrivals(client, date) {
     JOIN p ON p.posting_id = pi.posting_id
     WHERE p.pub IS NOT NULL AND p.del IS NULL AND (p.unpub IS NULL OR p.unpub < p.pub)
       AND p.type = 'Public' AND p.slug IS NOT NULL AND p.slug != ''`,
-    { date }
+    { date, fromDate }
   );
 
   const byCat = new Map();
@@ -332,7 +334,7 @@ export function renderEmail({ category, items, date, unsubscribeUrl }) {
 }
 </style></head>
 <body style="margin:0;padding:0;background:${TILE};">
-<div style="display:none;max-height:0;overflow:hidden;">${items.length} new ${esc(cat)} item${items.length === 1 ? "" : "s"} on hmr.ph, barcoded ${esc(prettyDate(date))}.</div>
+<div style="display:none;max-height:0;overflow:hidden;">${items.length} new ${esc(cat)} item${items.length === 1 ? "" : "s"} now on hmr.ph.</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${TILE};">
 <tr><td align="center" style="padding:0;">
   <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0"><tr><td><![endif]-->

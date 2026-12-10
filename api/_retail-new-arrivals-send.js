@@ -4,7 +4,10 @@
 // Dispatched from api/overview.js (?type=retail-new-arrivals) because the
 // Hobby plan's 12-function cap is full.
 //
-//   action=run          Vercel cron, 7 PM Manila (vercel.json). Needs
+//   action=run          Vercel cron, 7 PM Manila Tue/Thu/Sat (vercel.json;
+//                       user, 2026-12-10). Each send covers every item
+//                       barcoded since the previous send: Tue = Sun-Tue,
+//                       Thu = Wed-Thu, Sat = Fri-Sat. Needs
 //                       Authorization: Bearer $CRON_SECRET (Vercel adds it).
 //   action=unsubscribe  The link in every email (GET = page with a button,
 //                       POST = one-click from the List-Unsubscribe header).
@@ -29,6 +32,13 @@ import { getNewArrivals, getRecipients, renderEmail, renderText, subjectFor, FRO
 const PUBLIC_URL = (process.env.NA_PUBLIC_URL || "https://hmr-analytics.vercel.app").replace(/\/$/, "");
 const MIN_ITEMS = Math.max(1, Number(process.env.NA_MIN_ITEMS) || 1);
 const BATCH = 100; // Resend batch API maximum
+
+// First barcode day covered by a send on `date` (YYYY-MM-DD).
+export function windowStart(date) {
+  const d = new Date(date + "T00:00:00Z");
+  const back = { 2: 2, 4: 1, 6: 1 }[d.getUTCDay()] ?? 0; // Tue, Thu, Sat
+  return new Date(d.getTime() - back * 86400e3).toISOString().slice(0, 10);
+}
 
 const manilaToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
@@ -121,7 +131,8 @@ export async function runNewArrivals(client, { date = manilaToday(), mode = proc
   const previous = await readRun(date, mode);
   if (previous?.finished && !(force && mode === "pilot")) return { date, mode, skipped: "already sent for this date", previous };
 
-  const byCat = await getNewArrivals(client, date);
+  const fromDate = windowStart(date);
+  const byCat = await getNewArrivals(client, date, fromDate);
   const categories = [...byCat.entries()].filter(([, items]) => items.length >= MIN_ITEMS).map(([c]) => c);
   const recipients = await getRecipients(client, categories);
   const perCat = {};
@@ -141,7 +152,7 @@ export async function runNewArrivals(client, { date = manilaToday(), mode = proc
   jobs = jobs.filter((j) => !unsub.has(sha(j.email)));
 
   const summary = {
-    date, mode, startedAt,
+    date, fromDate, mode, startedAt,
     itemsOnline: [...byCat.values()].reduce((n, v) => n + v.length, 0),
     categories: categories.length,
     customersMatched: recipients.length,
