@@ -100,6 +100,9 @@ function buildMessage({ email, category, items, date, mode }) {
     headers: {
       "List-Unsubscribe": `<${unsub}>`,
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      // Unique per email so Gmail never threads/collapses two New Arrivals
+      // emails with the same subject (user saw tests stacked, 2026-12-10).
+      "X-Entity-Ref-ID": crypto.randomUUID(),
     },
     tags: [
       { name: "campaign", value: "retail_new_arrivals" },
