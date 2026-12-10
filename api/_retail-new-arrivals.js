@@ -111,7 +111,10 @@ export async function getNewArrivals(client, date) {
 // category = the category on the most invoice lines (rows) of that customer,
 // ignoring quantity and amount (user, 2026-12-10). One row per email address
 // (lowercased); the customer who bought most recently with it wins.
-export async function getRecipients(client, categories) {
+// Only customers who bought within the last `months` months (user,
+// 2026-12-10: "limit it to customers who bought something in the last
+// 12-24 months"). Set by env NA_RECENCY_MONTHS.
+export async function getRecipients(client, categories, months = Number(process.env.NA_RECENCY_MONTHS) || 24) {
   if (!categories.length) return [];
   return query(
     client,
@@ -128,8 +131,9 @@ export async function getRecipients(client, categories) {
        WHERE ${NAMED_WHERE}
        GROUP BY customer_id)
      WHERE match(c_email, {re:String}) AND c_cat IN {cats:Array(String)}
+       AND last_at >= subtractMonths(now(), {months:UInt32})
      GROUP BY lower(c_email)`,
-    { cats: categories, re: EMAIL_RE }
+    { cats: categories, re: EMAIL_RE, months }
   );
 }
 
