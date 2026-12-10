@@ -53,7 +53,7 @@ const PAGE_META = {
   customerSegments: { title: "Customer (3R)", lead: "New, retained and reactivated customers and the sales they bring." },
   topProducts: { title: "Top Products", lead: "Best-selling products for the period." },
   stocks: { title: "Stocks", lead: "Stock on hand across the stores." },
-  newArrivalsEmail: { title: "New Arrivals Email", lead: "How the Tue/Thu/Sat New Arrivals email performs, one row per category." },
+  newArrivalsEmail: { title: "New Arrivals Email", lead: "How the weekly New Arrivals email performs, one row per category." },
   methodology: { title: "Methodology & Data Notes", lead: "How every number on this dashboard is calculated." },
 };
 const GROUP_BY_KEY = Object.fromEntries(NAV_GROUPS.flatMap((g) => g.items.map((it) => [it.key, g.label])));
