@@ -4,9 +4,9 @@
 // Dispatched from api/overview.js (?type=retail-new-arrivals) because the
 // Hobby plan's 12-function cap is full.
 //
-//   action=run          Vercel cron, weekly, Friday 7 PM Manila (vercel.json;
+//   action=run          Vercel cron, weekly, Thursday 6 PM Manila (vercel.json;
 //                       user, 2026-12-10). Each send covers the 7 days
-//                       before it (previous Fri-Thu), send day excluded. Needs
+//                       before it (previous Thu-Wed), send day excluded. Needs
 //                       Authorization: Bearer $CRON_SECRET (Vercel adds it).
 //   action=unsubscribe  The link in every email (GET = page with a button,
 //                       POST = one-click from the List-Unsubscribe header).
@@ -37,9 +37,9 @@ const MIN_ITEMS = Math.max(1, Number(process.env.NA_MIN_ITEMS) || 1);
 const BATCH = 100; // Resend batch API maximum
 
 // Barcode days covered by a send on `date` (YYYY-MM-DD): the 7 days before
-// the send, never the send day itself. Weekly, Friday 7 PM (user,
-// 2026-12-10: weekly "para maraming items"; was Tue/Thu/Sat), so a Friday
-// send covers the previous Friday through Thursday.
+// the send, never the send day itself. Weekly, Thursday 6 PM (user,
+// 2026-12-10: weekly "para maraming items"; was Tue/Thu/Sat), so a Thursday
+// send covers the previous Thursday through Wednesday.
 const shift = (date, days) => new Date(new Date(date + "T00:00:00Z").getTime() + days * 86400e3).toISOString().slice(0, 10);
 export function windowStart(date) {
   return shift(date, -7);

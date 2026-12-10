@@ -7,7 +7,7 @@ import { retail } from "../theme";
 import { formatNum, formatPct } from "../format";
 import { resolveDateRange } from "../dateRange";
 
-// Tracking for the weekly (Friday 7 PM) New Arrivals email (user, 2026-12-10): one row
+// Tracking for the weekly (Thursday 6 PM) New Arrivals email (user, 2026-12-10): one row
 // per category for the whole selected period ("all 'laptops' sent for the
 // whole december will appear as one entity only"). Numbers are Resend's own
 // per-email metrics, added up per category — see newArrivalsReport() in
@@ -58,7 +58,7 @@ export default function NewArrivalsEmail({ filters }) {
 
       {data && !loading && !error && (
         <>
-          <Panel title="New Arrivals Email" subtitle={`${range.label} · ${data.sends.length} send${data.sends.length === 1 ? "" : "s"} · weekly, Friday 7 PM`} className="mb-4">
+          <Panel title="New Arrivals Email" subtitle={`${range.label} · ${data.sends.length} send${data.sends.length === 1 ? "" : "s"} · weekly, Thursday 6 PM`} className="mb-4">
             <KpiRow>
               <KpiCard label="Emails Sent" value={formatNum(t.emails)} />
               <KpiCard label="Delivered" value={formatNum(t.delivered)} sub={formatPct(rate(t.delivered, t.emails)) + " of sent"} />
