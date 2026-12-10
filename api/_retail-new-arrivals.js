@@ -20,7 +20,10 @@
 export const FROM = "HMR Philippines <info@hmr.ph>"; // user, 2026-12-09
 export const SITE = "https://hmr.ph";
 export const LOGO_URL = "https://hmr.ph/images/redesign/hmr-ph-logo.png";
-export const MAX_ITEMS = 12;
+// Every new item in the customer's category (user, 2026-12-10: "just show the
+// category they're interested in"). 30 keeps the email under Gmail's ~102 KB
+// clipping limit; only a rare day has more (Dec 1-9: Chairs 51 on Dec 5).
+export const MAX_ITEMS = 30;
 
 const EMAIL_RE = "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$";
 
