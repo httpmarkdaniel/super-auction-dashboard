@@ -195,7 +195,11 @@ export async function runNewArrivals(client, { date = manilaToday(), mode = proc
   }
   summary.finished = new Date().toISOString();
   await writeRun(date, mode, summary);
-  await putJson(`na-runs/${date}-${mode}-emails.json`, log);
+  // A forced/test re-send adds to the day's log instead of replacing it, so
+  // emails already sent that day stay in the tracking report.
+  const logPath = `na-runs/${date}-${mode}-emails.json`;
+  const earlier = force || mode === "test" ? (await getJson(logPath)) || [] : [];
+  await putJson(logPath, [...earlier, ...log]);
   return summary;
 }
 
