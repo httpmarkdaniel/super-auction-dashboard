@@ -256,26 +256,29 @@ function track(url, content) {
 }
 
 function catalogCell(item, n) {
-  if (!item) return `<td class="stack" width="250" style="width:250px;padding:0 0 20px;"></td>`;
+  if (!item) return "";
   const { name, condition } = cleanName(item.name);
   const kicker = [condition, storeLabel(item.store)].filter(Boolean).join(" &middot; ");
   const img = esc(track(item.url, `item_${n}_image`));
   const btn = esc(track(item.url, `item_${n}_button`));
-  return `<td class="stack" width="250" valign="top" style="width:250px;padding:0 0 20px;">
+  // Fluid tile: 265px max, so two sit side by side in the 530px content area and
+  // phones get one full-width tile per row even when the app drops <style>.
+  return `<!--[if mso]><td width="265" valign="top"><![endif]--><div class="tile" style="display:inline-block;vertical-align:top;width:100%;max-width:265px;text-align:left;"><div style="padding:0 7px 20px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${TILE};border-radius:6px;">
-      <tr><td height="188" background="${esc(item.image)}" bgcolor="${TILE}" style="height:188px;background-color:${TILE};background-image:url('${esc(item.image)}');background-size:cover;background-position:center center;background-repeat:no-repeat;border-radius:6px 6px 0 0;">
+      <tr><td class="pimg" height="188" background="${esc(item.image)}" bgcolor="${TILE}" style="height:188px;background-color:${TILE};background-image:url('${esc(item.image)}');background-size:cover;background-position:center center;background-repeat:no-repeat;border-radius:6px 6px 0 0;">
         <!--[if mso]><img src="${esc(item.image)}" alt="${esc(name)}" width="250" height="188" style="display:block;width:250px;height:188px;"><![endif]-->
         <a href="${img}" title="${esc(name)}" style="display:block;height:188px;line-height:188px;font-size:0;text-decoration:none;">&nbsp;</a>
       </td></tr>
-      <tr><td style="padding:14px 16px 16px;">
-        <p style="margin:0;height:14px;max-height:14px;overflow:hidden;font:bold 10px/14px ${SANS};color:${ORANGE};letter-spacing:1.6px;text-transform:uppercase;">${kicker}</p>
+      <tr><td class="tilebody" style="padding:14px 16px 16px;">
+        <!-- Branch line gets two lines so long branch names are never cut on phones. -->
+        <p class="kick" style="margin:0;height:28px;max-height:28px;overflow:hidden;font:bold 10px/14px ${SANS};color:${ORANGE};letter-spacing:1px;text-transform:uppercase;">${kicker}</p>
         <!-- Two lines reserved for the name so tiles in a row end level. -->
-        <p style="margin:6px 0 0;height:38px;max-height:38px;overflow:hidden;font:bold 14px/19px ${SANS};color:${NAVY};">${esc(name)}</p>
+        <p class="pname" style="margin:6px 0 0;height:38px;max-height:38px;overflow:hidden;font:bold 14px/19px ${SANS};color:${NAVY};">${esc(name)}</p>
         <p style="margin:6px 0 0;font:900 20px/24px ${HEAVY};color:${NAVY};">${pesoShort(item.price)}</p>
         <p style="margin:12px 0 0;"><a href="${btn}" style="display:inline-block;background-color:${ORANGE};border:1px solid ${ORANGE};color:${NAVY};font:900 12px/14px ${HEAVY};letter-spacing:1px;text-transform:uppercase;text-decoration:none;padding:11px 20px;border-radius:3px;">View Item</a></p>
       </td></tr>
     </table>
-  </td>`;
+  </div></div><!--[if mso]></td><![endif]-->`;
 }
 
 export function subjectFor(category, date, count) {
@@ -289,7 +292,7 @@ export function renderEmail({ category, items, date, unsubscribeUrl }) {
   const cat = titleCase(category);
   const rows = [];
   for (let i = 0; i < shown.length; i += 2) {
-    rows.push(`<tr>${catalogCell(shown[i], i + 1)}<td class="stack gap" width="20" style="width:20px;font-size:0;line-height:0;">&nbsp;</td>${catalogCell(shown[i + 1], i + 2)}</tr>`);
+    rows.push(`<!--[if mso]><tr><![endif]-->${catalogCell(shown[i], i + 1)}${catalogCell(shown[i + 1], i + 2)}<!--[if mso]></tr><![endif]-->`);
   }
   const finds = shown.length <= 12 ? `${NUMBER_WORDS[shown.length]} find${shown.length === 1 ? "" : "s"}` : `${shown.length} finds`;
   const nav = [
@@ -307,16 +310,22 @@ export function renderEmail({ category, items, date, unsubscribeUrl }) {
   .wrap{width:100% !important;}
   .px{padding-left:20px !important;padding-right:20px !important;}
   .stack{display:block !important;width:100% !important;}
-  .gap{display:none !important;}
+  .tile{max-width:100% !important;}
   .nav{font-size:11px !important;padding:12px 2px !important;}
   .h1{font-size:34px !important;line-height:36px !important;}
+  .kick,.pname{height:auto !important;max-height:none !important;}
+  .tilebody{padding:14px 16px 18px !important;}
+  .pimg{height:220px !important;}
+  .pimg a{height:220px !important;line-height:220px !important;}
+  .fine{font-size:12px !important;line-height:19px !important;}
 }
 </style></head>
 <body style="margin:0;padding:0;background:${TILE};">
 <div style="display:none;max-height:0;overflow:hidden;">${items.length} new ${esc(cat)} item${items.length === 1 ? "" : "s"} on hmr.ph, barcoded ${esc(prettyDate(date))}.</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${TILE};">
 <tr><td align="center" style="padding:0;">
-  <table class="wrap" role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:600px;background:#ffffff;">
+  <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
+  <table class="wrap" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;">
     <tr><td align="center" style="background-color:${NAVY_DEEP};padding:18px 20px 14px;"><a href="${esc(track(SITE + "/", "header_logo"))}"><img src="${FOOTER_LOGO}" alt="HMR.PH" width="130" style="display:block;width:130px;height:auto;border:0;margin:0 auto;"></a></td></tr>
     <tr><td style="background-color:${NAVY};border-bottom:4px solid ${ORANGE};"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${nav}</tr></table></td></tr>
     <tr><td class="px" align="center" style="background-color:${NAVY};padding:34px 40px 36px;">
@@ -325,10 +334,10 @@ export function renderEmail({ category, items, date, unsubscribeUrl }) {
       <p class="h1" style="margin:0;font:900 44px/46px ${HEAVY};color:${ORANGE};letter-spacing:-1.5px;text-transform:uppercase;">Arrivals.</p>
       <table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:18px auto 0;"><tr><td width="64" height="4" style="width:64px;height:4px;background-color:${ORANGE};font-size:0;line-height:0;">&nbsp;</td></tr></table>
     </td></tr>
-    <tr><td class="px" style="padding:30px 40px 6px;">
+    <tr><td class="px" style="padding:30px 35px 6px;">
       <p style="margin:0 0 8px;text-align:center;font:bold 12px/16px ${SANS};color:${ORANGE};letter-spacing:3px;text-transform:uppercase;">${finds}</p>
       <p style="margin:0 0 22px;text-align:center;font:900 26px/31px ${HEAVY};color:${NAVY};letter-spacing:-0.5px;text-transform:uppercase;">${esc(cat)}</p>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows.join("")}</table>
+      <div style="font-size:0;line-height:0;text-align:center;"><!--[if mso]><table role="presentation" width="530" cellpadding="0" cellspacing="0"><![endif]-->${rows.join("")}<!--[if mso]></table><![endif]--></div>
     </td></tr>
     <tr><td class="px" align="center" style="padding:6px 40px 34px;">
       <a href="${esc(track(SITE + "/search/offers/new-arrivals", "cta_primary"))}" style="display:inline-block;background-color:${NAVY};border:1px solid ${NAVY};color:#ffffff;font:900 17px/20px ${HEAVY};letter-spacing:1px;text-transform:uppercase;text-decoration:none;padding:17px 40px;border-radius:4px;">Shop all new arrivals</a>
@@ -341,9 +350,10 @@ export function renderEmail({ category, items, date, unsubscribeUrl }) {
     <tr><td class="px" align="center" style="background-color:${NAVY_DEEP};padding:28px 40px 34px;">
       <a href="${esc(track(SITE + "/", "footer_logo"))}"><img src="${FOOTER_LOGO}" alt="HMR.PH" width="150" style="display:block;width:150px;height:auto;border:0;margin:0 auto 16px;"></a>
       <p style="margin:0 0 16px;font:12px/20px ${SANS};color:#7f92b3;">${footLink("Shop", SITE + "/", "footer_shop")} <span style="color:#3c5480;">|</span> ${footLink("Auctions", SITE + "/auctions", "footer_auctions")} <span style="color:#3c5480;">|</span> ${footLink("Our Branches", SITE + "/store-list", "footer_branches")} <span style="color:#3c5480;">|</span> ${footLink("Contact", SITE + "/contact-us", "footer_contact")}</p>
-      <p style="margin:0;font:11px/18px ${SANS};color:#6b7f9f;">HMR Philippines &middot; <a href="${SITE}" style="color:#8ea3c4;text-decoration:none;">hmr.ph</a><br>Prices are as listed on hmr.ph on the day this email was sent and may change.<br>You are receiving this because you have bought ${esc(cat)} items from HMR. <a href="${esc(unsubscribeUrl)}" style="color:#8ea3c4;text-decoration:underline;">Unsubscribe</a></p>
+      <p class="fine" style="margin:0;font:11px/18px ${SANS};color:#6b7f9f;">HMR Philippines &middot; <a href="${SITE}" style="color:#8ea3c4;text-decoration:none;">hmr.ph</a><br>Prices are as listed on hmr.ph on the day this email was sent and may change.<br>You are receiving this because you have bought ${esc(cat)} items from HMR. <a href="${esc(unsubscribeUrl)}" style="color:#8ea3c4;text-decoration:underline;">Unsubscribe</a></p>
     </td></tr>
   </table>
+  <!--[if mso]></td></tr></table><![endif]-->
 </td></tr>
 </table>
 </body></html>`;
