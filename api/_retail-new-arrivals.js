@@ -103,23 +103,27 @@ export async function getNewArrivals(client, date) {
 }
 
 // Customers whose Primary Category of Interest is one of `categories`.
-// One row per email address (lowercased); the most recent customer name
-// using that address wins.
+// A customer = one POS customer_id (user, 2026-12-10: group by customer ID,
+// not by name — names merge different people who share a name). Primary
+// category = the category on the most invoice lines (rows) of that customer,
+// ignoring quantity and amount (user, 2026-12-10). One row per email address
+// (lowercased); the customer who bought most recently with it wins.
 export async function getRecipients(client, categories) {
   if (!categories.length) return [];
   return query(
     client,
     `SELECT lower(c_email) AS email,
-        argMax(customer_name, last_at) AS name,
+        argMax(c_name, last_at) AS name,
         argMax(c_cat, last_at) AS category
      FROM (
-       SELECT customer_name,
+       SELECT customer_id,
+         argMax(customer_name, transaction_date) AS c_name,
          trim(argMax(customer_email, transaction_date)) AS c_email,
          topK(1)(category_name)[1] AS c_cat,
          max(transaction_date) AS last_at
        FROM xv3.mart_invoice_items
        WHERE ${NAMED_WHERE}
-       GROUP BY customer_name)
+       GROUP BY customer_id)
      WHERE match(c_email, {re:String}) AND c_cat IN {cats:Array(String)}
      GROUP BY lower(c_email)`,
     { cats: categories, re: EMAIL_RE }
