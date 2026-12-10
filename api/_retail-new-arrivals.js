@@ -234,12 +234,6 @@ export function cleanName(raw) {
   return { name: name.charAt(0).toUpperCase() + name.slice(1), condition: used ? "Used" : "" };
 }
 
-function storesLine(items) {
-  const stores = [...new Set(items.map((it) => storeLabel(it.store)))];
-  if (stores.length <= 2) return stores.join(" and ");
-  return `${stores.slice(0, -1).join(", ")} and ${stores[stores.length - 1]}`;
-}
-
 function catalogCell(item) {
   if (!item) return `<td width="50%" style="padding:0 0 28px;"></td>`;
   const { name, condition } = cleanName(item.name);
@@ -263,7 +257,6 @@ export function subjectFor(category, date, count) {
 export function renderEmail({ category, items, date, unsubscribeUrl }) {
   const shown = items.slice(0, MAX_ITEMS);
   const cat = titleCase(category);
-  const extra = items.length - shown.length;
   const rows = [];
   for (let i = 0; i < shown.length; i += 2) rows.push(`<tr>${catalogCell(shown[i])}${catalogCell(shown[i + 1])}</tr>`);
   const sans = "Arial,Helvetica,sans-serif";
@@ -284,17 +277,13 @@ export function renderEmail({ category, items, date, unsubscribeUrl }) {
       </tr></table>
     </td></tr>
     <tr><td style="padding:30px 0 6px;font:400 12px/16px ${sans};color:#f97316;letter-spacing:1px;text-transform:uppercase;">${esc(prettyDate(date))}</td></tr>
-    <tr><td style="padding:0 0 10px;font:400 28px/34px Georgia,'Times New Roman',serif;color:#0b2a5b;">New in ${esc(cat)}</td></tr>
-    <tr><td style="padding:0 0 26px;font:400 15px/23px ${sans};color:#3e4c59;">
-      ${items.length} item${items.length === 1 ? " was" : "s were"} barcoded at ${esc(storesLine(items))} and ${items.length === 1 ? "is" : "are"} now listed on hmr.ph. Most are single units, so listings close once sold.
-    </td></tr>
+    <tr><td style="padding:0 0 24px;font:400 28px/34px Georgia,'Times New Roman',serif;color:#0b2a5b;">New Arrivals</td></tr>
     <tr><td style="padding:0;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 -10px;">${rows.join("")}</table>
     </td></tr>
-    ${extra > 0 ? `<tr><td style="padding:4px 0 30px;border-top:1px solid #e4e7eb;">
-      <p style="margin:22px 0 14px;font:400 15px/22px ${sans};color:#3e4c59;">${extra} more ${esc(cat)} item${extra === 1 ? " is" : "s are"} on the site.</p>
+    <tr><td style="padding:26px 0 30px;border-top:1px solid #e4e7eb;">
       <a href="${SITE}" style="display:inline-block;background:#f97316;color:#ffffff;font:700 14px/1 ${sans};text-decoration:none;padding:13px 22px;border-radius:3px;">Browse hmr.ph</a>
-    </td></tr>` : ""}
+    </td></tr>
     <tr><td style="padding:22px 0 36px;border-top:1px solid #e4e7eb;font:400 12px/19px ${sans};color:#7b8794;">
       HMR Philippines &middot; <a href="${SITE}" style="color:#7b8794;">hmr.ph</a><br>
       Prices are as listed on hmr.ph on the day this email was sent and may change.<br>
@@ -310,17 +299,15 @@ export function renderEmail({ category, items, date, unsubscribeUrl }) {
 export function renderText({ category, items, date, unsubscribeUrl }) {
   const shown = items.slice(0, MAX_ITEMS);
   const cat = titleCase(category);
-  const extra = items.length - shown.length;
   const lines = shown.map((it) => {
     const { name, condition } = cleanName(it.name);
     const price = "PHP " + Number(it.price).toLocaleString("en-PH", { maximumFractionDigits: 2 });
     return `${name}\n${price}${condition ? " - " + condition : ""} - ${storeLabel(it.store)}\n${it.url}`;
   });
   return [
-    `New in ${cat} - ${prettyDate(date)}`,
-    `${items.length} item${items.length === 1 ? " was" : "s were"} barcoded at ${storesLine(items).replace(/&amp;/g, "&")} and ${items.length === 1 ? "is" : "are"} now listed on hmr.ph.`,
+    `New Arrivals - ${prettyDate(date)}`,
     lines.join("\n\n"),
-    extra > 0 ? `${extra} more on ${SITE}` : "",
-    `HMR Philippines - hmr.ph\nUnsubscribe: ${unsubscribeUrl}`,
+    `Browse hmr.ph: ${SITE}`,
+    `HMR Philippines - hmr.ph\nPrices are as listed on hmr.ph on the day this email was sent and may change.\nYou are receiving this because you have bought ${cat} items from HMR. Unsubscribe: ${unsubscribeUrl}`,
   ].filter(Boolean).join("\n\n");
 }
