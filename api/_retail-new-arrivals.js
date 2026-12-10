@@ -234,34 +234,45 @@ export function cleanName(raw) {
   return { name: name.charAt(0).toUpperCase() + name.slice(1), condition: used ? "Used" : "" };
 }
 
-// Brand palette (HMR logo): navy, orange, white.
-const NAVY = "#0b2a5b";
-const ORANGE = "#f97316";
-const ORANGE_TEXT = "#e0590b"; // orange dark enough for small text on white
+// Layout follows HMR's own Resend campaign email (user, 2026-12-10: "something
+// like this", the Expressi "NEW ARRIVAL" mail): navy nav bar with an orange
+// rule, navy hero with an orange kicker pill, Arial Black headings, grey
+// product tiles with an orange VIEW ITEM button, navy "shop all" button,
+// trust strip, navy closing block and navy footer with the white HMR.PH logo.
+const NAVY = "#0a214a";
+const NAVY_DEEP = "#071a3c";
+const ORANGE = "#f9781e";
+const TILE = "#f4f6f9";
+const HEAVY = "'Arial Black',Arial,Helvetica,sans-serif";
+const SANS = "Arial,Helvetica,sans-serif";
+const FOOTER_LOGO = "https://hmr.ph/images/hmr-ph-header-logo.png";
+const NUMBER_WORDS = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
 
-function catalogCell(item) {
-  if (!item) return `<td width="33%" style="padding:5px;"></td>`;
+// UTM-tagged link, like the campaign emails (utm_campaign=RETAIL_NEW_ARRIVALS).
+function track(url, content) {
+  const [base, hash] = String(url).split("#");
+  const q = `utm_source=email&utm_medium=email&utm_campaign=RETAIL_NEW_ARRIVALS&utm_content=${encodeURIComponent(content)}`;
+  return `${base}${base.includes("?") ? "&" : "?"}${q}${hash ? "#" + hash : ""}`;
+}
+
+function catalogCell(item, n) {
+  if (!item) return `<td class="stack" width="250" style="width:250px;padding:0 0 20px;"></td>`;
   const { name, condition } = cleanName(item.name);
-  const meta = [condition, storeLabel(item.store)].filter(Boolean).join(" &middot; ");
-  return `<td width="33%" valign="top" style="padding:5px;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e3e8ef;border-radius:5px;">
-      <tr><td style="padding:0;">
-        <!-- Every photo fills the same 170x128 box (cover crop, centred). The photo is a
-             background so clients crop it instead of shrinking it; Outlook for Windows
-             ignores backgrounds, so it gets the plain image at the same size instead. -->
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-          <td height="128" background="${esc(item.image)}" bgcolor="#eef1f6" style="height:128px;background-color:#eef1f6;background-image:url('${esc(item.image)}');background-size:cover;background-position:center center;background-repeat:no-repeat;border-radius:5px 5px 0 0;">
-            <!--[if mso]><img src="${esc(item.image)}" alt="${esc(name)}" width="170" height="128" style="display:block;width:170px;height:128px;"><![endif]-->
-            <a href="${esc(item.url)}" title="${esc(name)}" style="display:block;height:128px;line-height:128px;font-size:0;text-decoration:none;">&nbsp;</a>
-          </td>
-        </tr></table>
+  const kicker = [condition, storeLabel(item.store)].filter(Boolean).join(" &middot; ");
+  const img = esc(track(item.url, `item_${n}_image`));
+  const btn = esc(track(item.url, `item_${n}_button`));
+  return `<td class="stack" width="250" valign="top" style="width:250px;padding:0 0 20px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${TILE};border-radius:6px;">
+      <tr><td height="188" background="${esc(item.image)}" bgcolor="${TILE}" style="height:188px;background-color:${TILE};background-image:url('${esc(item.image)}');background-size:cover;background-position:center center;background-repeat:no-repeat;border-radius:6px 6px 0 0;">
+        <!--[if mso]><img src="${esc(item.image)}" alt="${esc(name)}" width="250" height="188" style="display:block;width:250px;height:188px;"><![endif]-->
+        <a href="${img}" title="${esc(name)}" style="display:block;height:188px;line-height:188px;font-size:0;text-decoration:none;">&nbsp;</a>
       </td></tr>
-      <tr><td valign="top" style="padding:9px 10px 11px;border-top:2px solid ${ORANGE};">
-        <!-- Two lines reserved for the name so cards in a row end level. -->
-        <p style="margin:0;height:34px;max-height:34px;overflow:hidden;font:400 12px/17px Arial,Helvetica,sans-serif;color:#1f2933;"><a href="${esc(item.url)}" style="color:#1f2933;text-decoration:none;">${esc(name)}</a></p>
-        <p style="margin:6px 0 0;font:700 15px/19px Arial,Helvetica,sans-serif;color:${NAVY};">${pesoShort(item.price)}</p>
-        <p style="margin:1px 0 0;height:15px;max-height:15px;overflow:hidden;font:400 11px/15px Arial,Helvetica,sans-serif;color:#7b8794;">${meta}</p>
-        <p style="margin:6px 0 0;font:700 12px/16px Arial,Helvetica,sans-serif;"><a href="${esc(item.url)}" style="color:${ORANGE_TEXT};text-decoration:none;">See details &rarr;</a></p>
+      <tr><td style="padding:14px 16px 16px;">
+        <p style="margin:0;height:14px;max-height:14px;overflow:hidden;font:bold 10px/14px ${SANS};color:${ORANGE};letter-spacing:1.6px;text-transform:uppercase;">${kicker}</p>
+        <!-- Two lines reserved for the name so tiles in a row end level. -->
+        <p style="margin:6px 0 0;height:38px;max-height:38px;overflow:hidden;font:bold 14px/19px ${SANS};color:${NAVY};">${esc(name)}</p>
+        <p style="margin:6px 0 0;font:900 20px/24px ${HEAVY};color:${NAVY};">${pesoShort(item.price)}</p>
+        <p style="margin:12px 0 0;"><a href="${btn}" style="display:inline-block;background-color:${ORANGE};border:1px solid ${ORANGE};color:${NAVY};font:900 12px/14px ${HEAVY};letter-spacing:1px;text-transform:uppercase;text-decoration:none;padding:11px 20px;border-radius:3px;">View Item</a></p>
       </td></tr>
     </table>
   </td>`;
@@ -277,39 +288,66 @@ export function renderEmail({ category, items, date, unsubscribeUrl }) {
   const shown = items.slice(0, MAX_ITEMS);
   const cat = titleCase(category);
   const rows = [];
-  for (let i = 0; i < shown.length; i += 3) rows.push(`<tr>${catalogCell(shown[i])}${catalogCell(shown[i + 1])}${catalogCell(shown[i + 2])}</tr>`);
-  const sans = "Arial,Helvetica,sans-serif";
+  for (let i = 0; i < shown.length; i += 2) {
+    rows.push(`<tr>${catalogCell(shown[i], i + 1)}<td class="stack gap" width="20" style="width:20px;font-size:0;line-height:0;">&nbsp;</td>${catalogCell(shown[i + 1], i + 2)}</tr>`);
+  }
+  const finds = shown.length <= 12 ? `${NUMBER_WORDS[shown.length]} find${shown.length === 1 ? "" : "s"}` : `${shown.length} finds`;
+  const nav = [
+    ["New Arrivals", `${SITE}/search/offers/new-arrivals`, "nav_new_arrivals"],
+    ["Sale Items", `${SITE}/search/offers/on-sale-items`, "nav_sale_items"],
+    ["Our Branches", `${SITE}/store-list`, "nav_branches"],
+    ["Contact Us", `${SITE}/contact-us`, "nav_contact"],
+  ].map(([label, url, c]) => `<td class="nav" align="center" width="25%" style="padding:15px 4px;font:900 14px/18px ${HEAVY};letter-spacing:0.4px;"><a href="${esc(track(url, c))}" style="color:#ffffff;text-decoration:none;text-transform:uppercase;">${label}</a></td>`).join("");
+  const footLink = (label, url, c) => `<a href="${esc(track(url, c))}" style="color:#c9d6ea;text-decoration:none;">${label}</a>`;
 
   return `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(subjectFor(category, date, items.length))}</title></head>
-<body style="margin:0;padding:0;background:#eef1f6;">
-<div style="display:none;max-height:0;overflow:hidden;">${items.length} ${esc(cat)} item${items.length === 1 ? "" : "s"} barcoded on ${esc(prettyDate(date))}, listed on hmr.ph.</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1f6;">
-<tr><td align="center" style="padding:24px 10px;">
-  <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border-top:4px solid ${ORANGE};">
-    <tr><td style="padding:20px 28px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-        <td valign="middle"><a href="${SITE}"><img src="${LOGO_URL}" alt="HMR" height="34" style="display:block;height:34px;border:0;"></a></td>
-        <td valign="middle" align="right" style="font:700 12px/16px ${sans};">
-          <a href="${SITE}" style="color:${NAVY};text-decoration:none;">Shop online</a>&nbsp;&nbsp;<span style="color:#c3cad5;">|</span>&nbsp;&nbsp;<a href="${SITE}/store-list" style="color:${NAVY};text-decoration:none;">Stores</a>
-        </td>
-      </tr></table>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(subjectFor(category, date, items.length))}</title>
+<style>
+@media only screen and (max-width:620px){
+  .wrap{width:100% !important;}
+  .px{padding-left:20px !important;padding-right:20px !important;}
+  .stack{display:block !important;width:100% !important;}
+  .gap{display:none !important;}
+  .nav{font-size:11px !important;padding:12px 2px !important;}
+  .h1{font-size:34px !important;line-height:36px !important;}
+}
+</style></head>
+<body style="margin:0;padding:0;background:${TILE};">
+<div style="display:none;max-height:0;overflow:hidden;">${items.length} new ${esc(cat)} item${items.length === 1 ? "" : "s"} on hmr.ph, barcoded ${esc(prettyDate(date))}.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${TILE};">
+<tr><td align="center" style="padding:0;">
+  <table class="wrap" role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:600px;background:#ffffff;">
+    <tr><td align="center" style="background-color:${NAVY_DEEP};padding:18px 20px 14px;"><a href="${esc(track(SITE + "/", "header_logo"))}"><img src="${FOOTER_LOGO}" alt="HMR.PH" width="130" style="display:block;width:130px;height:auto;border:0;margin:0 auto;"></a></td></tr>
+    <tr><td style="background-color:${NAVY};border-bottom:4px solid ${ORANGE};"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${nav}</tr></table></td></tr>
+    <tr><td class="px" align="center" style="background-color:${NAVY};padding:34px 40px 36px;">
+      <table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:0 auto 16px;"><tr><td style="background-color:${ORANGE};border-radius:3px;padding:8px 16px;font:bold 12px/14px ${SANS};color:${NAVY};letter-spacing:2.5px;text-transform:uppercase;white-space:nowrap;">${esc(prettyDate(date))}</td></tr></table>
+      <p class="h1" style="margin:0;font:900 44px/46px ${HEAVY};color:#ffffff;letter-spacing:-1.5px;text-transform:uppercase;">New</p>
+      <p class="h1" style="margin:0;font:900 44px/46px ${HEAVY};color:${ORANGE};letter-spacing:-1.5px;text-transform:uppercase;">Arrivals.</p>
+      <table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:18px auto 0;"><tr><td width="64" height="4" style="width:64px;height:4px;background-color:${ORANGE};font-size:0;line-height:0;">&nbsp;</td></tr></table>
     </td></tr>
-    <tr><td style="background:${NAVY};padding:30px 28px 32px;">
-      <p style="margin:0;font:700 12px/16px ${sans};color:${ORANGE};letter-spacing:2px;text-transform:uppercase;">${esc(prettyDate(date))}</p>
-      <p style="margin:8px 0 0;font:400 32px/38px Georgia,'Times New Roman',serif;color:#ffffff;">New Arrivals</p>
-      <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:14px;"><tr><td width="44" height="3" style="width:44px;height:3px;background:${ORANGE};font-size:0;line-height:0;">&nbsp;</td></tr></table>
-    </td></tr>
-    <tr><td style="padding:16px 18px 6px;background:#f6f8fb;">
+    <tr><td class="px" style="padding:30px 40px 6px;">
+      <p style="margin:0 0 8px;text-align:center;font:bold 12px/16px ${SANS};color:${ORANGE};letter-spacing:3px;text-transform:uppercase;">${finds}</p>
+      <p style="margin:0 0 22px;text-align:center;font:900 26px/31px ${HEAVY};color:${NAVY};letter-spacing:-0.5px;text-transform:uppercase;">${esc(cat)}</p>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows.join("")}</table>
     </td></tr>
-    <tr><td align="center" style="padding:12px 28px 26px;background:#f6f8fb;">
-      <a href="${SITE}" style="display:inline-block;background:${ORANGE};color:#ffffff;font:700 15px/1 ${sans};text-decoration:none;padding:15px 34px;border-radius:4px;">Browse hmr.ph</a>
+    <tr><td class="px" align="center" style="padding:6px 40px 34px;">
+      <a href="${esc(track(SITE + "/search/offers/new-arrivals", "cta_primary"))}" style="display:inline-block;background-color:${NAVY};border:1px solid ${NAVY};color:#ffffff;font:900 17px/20px ${HEAVY};letter-spacing:1px;text-transform:uppercase;text-decoration:none;padding:17px 40px;border-radius:4px;">Shop all new arrivals</a>
     </td></tr>
-    <tr><td style="background:${NAVY};padding:24px 28px 28px;font:400 12px/20px ${sans};color:#c6d0e0;">
-      <span style="color:#ffffff;font-weight:700;">HMR Philippines</span> &middot; <a href="${SITE}" style="color:#ffffff;text-decoration:none;">hmr.ph</a><br>
-      Prices are as listed on hmr.ph on the day this email was sent and may change.<br>
-      You are receiving this because you have bought ${esc(cat)} items from HMR. <a href="${esc(unsubscribeUrl)}" style="color:${ORANGE};text-decoration:underline;">Unsubscribe</a>
+    <tr><td class="px" style="background-color:${TILE};padding:22px 40px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td class="stack" align="center" width="50%" style="width:50%;padding:4px 0;font:12px/18px ${SANS};color:#42536e;letter-spacing:0.6px;"><strong>Since 1992</strong><br>Trusted for 30+ years</td>
+        <td class="stack" align="center" width="50%" style="width:50%;padding:4px 0;font:12px/18px ${SANS};color:#42536e;letter-spacing:0.6px;"><strong>Carefully packed</strong><br>Delivered nationwide</td>
+      </tr></table>
+    </td></tr>
+    <tr><td class="px" align="center" style="background-color:${NAVY};padding:36px 40px;">
+      <p style="margin:0 0 12px;font:900 28px/34px ${HEAVY};color:#ffffff;letter-spacing:-0.6px;text-transform:uppercase;">Real brands.<br><span style="color:${ORANGE};">Surplus prices.</span></p>
+      <p style="margin:0 0 24px;font:15px/25px ${SANS};color:#c9d6ea;">Stock moves fast and rarely comes back in the same model. New items land at HMR.PH and in our branches every day.</p>
+      <a href="${esc(track(SITE + "/search/offers/hot-finds", "cta_closing"))}" style="display:inline-block;background-color:${ORANGE};border:1px solid ${ORANGE};color:${NAVY};font:900 17px/20px ${HEAVY};letter-spacing:1px;text-transform:uppercase;text-decoration:none;padding:17px 44px;border-radius:4px;">Shop hot finds</a>
+    </td></tr>
+    <tr><td class="px" align="center" style="background-color:${NAVY_DEEP};padding:28px 40px 34px;">
+      <a href="${esc(track(SITE + "/", "footer_logo"))}"><img src="${FOOTER_LOGO}" alt="HMR.PH" width="150" style="display:block;width:150px;height:auto;border:0;margin:0 auto 16px;"></a>
+      <p style="margin:0 0 16px;font:12px/20px ${SANS};color:#7f92b3;">${footLink("Shop", SITE + "/", "footer_shop")} <span style="color:#3c5480;">|</span> ${footLink("Auctions", SITE + "/auctions", "footer_auctions")} <span style="color:#3c5480;">|</span> ${footLink("Our Branches", SITE + "/store-list", "footer_branches")} <span style="color:#3c5480;">|</span> ${footLink("Contact", SITE + "/contact-us", "footer_contact")}</p>
+      <p style="margin:0;font:11px/18px ${SANS};color:#6b7f9f;">HMR Philippines &middot; <a href="${SITE}" style="color:#8ea3c4;text-decoration:none;">hmr.ph</a><br>Prices are as listed on hmr.ph on the day this email was sent and may change.<br>You are receiving this because you have bought ${esc(cat)} items from HMR. <a href="${esc(unsubscribeUrl)}" style="color:#8ea3c4;text-decoration:underline;">Unsubscribe</a></p>
     </td></tr>
   </table>
 </td></tr>
