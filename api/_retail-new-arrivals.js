@@ -197,9 +197,7 @@ export function eventPayload({ category, items, date }) {
     // text part never shows raw HTML — a spam signal).
     ITEMS_TEXT:
       shown.map((it) => `- ${it.name} | PHP ${it.price.toLocaleString("en-PH", { minimumFractionDigits: 2 })} | ${storeLabel(it.store)}
-  ${it.url}`).join("
-
-") +
+  ${it.url}`).join("\n\n") +
       (extra > 0 ? `
 
 ${extra} more ${cat} item${extra === 1 ? " was" : "s were"} added that day: ${SITE}` : ""),
