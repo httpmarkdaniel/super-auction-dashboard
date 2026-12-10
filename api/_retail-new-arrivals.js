@@ -246,8 +246,15 @@ function catalogCell(item) {
   return `<td width="50%" valign="top" style="padding:8px;height:100%;">
     <table role="presentation" width="100%" height="100%" cellpadding="0" cellspacing="0" style="height:100%;background:#ffffff;border:1px solid #e3e8ef;border-radius:6px;">
       <tr><td style="padding:0;">
-        <!-- Fixed 4:3 frame so rows line up: taller photos are cropped, never stretched. -->
-        <div style="width:100%;height:190px;max-height:190px;overflow:hidden;border-radius:6px 6px 0 0;background:#ffffff;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td height="190" valign="middle" style="height:190px;"><a href="${esc(item.url)}" style="text-decoration:none;"><img src="${esc(item.image)}" alt="${esc(name)}" width="254" style="display:block;width:100%;height:auto;border:0;"></a></td></tr></table></div>
+        <!-- Every photo fills the same 254x190 box (cover crop, centred). The photo is a
+             background so clients crop it instead of shrinking it; Outlook for Windows
+             ignores backgrounds, so it gets the plain image at the same size instead. -->
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+          <td height="190" background="${esc(item.image)}" bgcolor="#eef1f6" style="height:190px;background-color:#eef1f6;background-image:url('${esc(item.image)}');background-size:cover;background-position:center center;background-repeat:no-repeat;border-radius:6px 6px 0 0;">
+            <!--[if mso]><img src="${esc(item.image)}" alt="${esc(name)}" width="254" height="190" style="display:block;width:254px;height:190px;"><![endif]-->
+            <a href="${esc(item.url)}" title="${esc(name)}" style="display:block;height:190px;line-height:190px;font-size:0;text-decoration:none;">&nbsp;</a>
+          </td>
+        </tr></table>
       </td></tr>
       <tr><td valign="top" style="padding:14px 14px 16px;border-top:3px solid ${ORANGE};height:100%;">
         <!-- Three lines reserved for the name so cards in a row end level. -->
