@@ -379,6 +379,11 @@ export function renderEmail({ category, items, date, unsubscribeUrl }) {
     <tr><td class="px" align="center" style="padding:6px 40px 34px;">
       <a href="${esc(track(seeMoreUrl(items), "cta_primary"))}" style="display:inline-block;background-color:${NAVY};border:1px solid ${NAVY};color:#ffffff;font:900 17px/20px ${HEAVY};letter-spacing:1px;text-transform:uppercase;text-decoration:none;padding:17px 40px;border-radius:4px;">See More</a>
     </td></tr>
+    <tr><td class="px" align="center" style="background-color:${NAVY};padding:36px 40px;">
+      <p style="margin:0 0 12px;font:900 28px/34px ${HEAVY};color:#ffffff;letter-spacing:-0.6px;text-transform:uppercase;">Real brands.<br><span style="color:${ORANGE};">Surplus prices.</span></p>
+      <p style="margin:0 0 24px;font:15px/25px ${SANS};color:#c9d6ea;">Stock moves fast and rarely comes back in the same model. New items land at HMR.PH and in our branches every day.</p>
+      <a href="${esc(track(SITE + "/search/offers/hot-finds", "cta_closing"))}" style="display:inline-block;background-color:${ORANGE};border:1px solid ${ORANGE};color:${NAVY};font:900 17px/20px ${HEAVY};letter-spacing:1px;text-transform:uppercase;text-decoration:none;padding:17px 44px;border-radius:4px;">Shop hot finds</a>
+    </td></tr>
     <tr><td class="px" align="center" style="background-color:${NAVY_DEEP};padding:28px 40px 34px;">
       <a href="${esc(track(SITE + "/", "footer_logo"))}"><img src="${FOOTER_LOGO}" alt="HMR.PH" width="150" style="display:block;width:150px;height:auto;border:0;margin:0 auto 16px;"></a>
       <p style="margin:0 0 16px;font:12px/20px ${SANS};color:#7f92b3;">${footLink("Shop", SITE + "/", "footer_shop")} <span style="color:#3c5480;">|</span> ${footLink("Auctions", SITE + "/auctions", "footer_auctions")} <span style="color:#3c5480;">|</span> ${footLink("Our Branches", SITE + "/store-list", "footer_branches")} <span style="color:#3c5480;">|</span> ${footLink("Contact", SITE + "/contact-us", "footer_contact")}</p>
