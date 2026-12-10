@@ -238,7 +238,7 @@ export function cleanName(raw) {
 // like this", the Expressi "NEW ARRIVAL" mail): navy nav bar with an orange
 // rule, navy hero with an orange kicker pill, Arial Black headings, grey
 // product tiles with an orange VIEW ITEM button, navy "shop all" button,
-// trust strip, navy closing block and navy footer with the white HMR.PH logo.
+// navy closing block and navy footer with the white HMR.PH logo.
 const NAVY = "#0a214a";
 const NAVY_DEEP = "#071a3c";
 const ORANGE = "#f9781e";
@@ -332,12 +332,6 @@ export function renderEmail({ category, items, date, unsubscribeUrl }) {
     </td></tr>
     <tr><td class="px" align="center" style="padding:6px 40px 34px;">
       <a href="${esc(track(SITE + "/search/offers/new-arrivals", "cta_primary"))}" style="display:inline-block;background-color:${NAVY};border:1px solid ${NAVY};color:#ffffff;font:900 17px/20px ${HEAVY};letter-spacing:1px;text-transform:uppercase;text-decoration:none;padding:17px 40px;border-radius:4px;">Shop all new arrivals</a>
-    </td></tr>
-    <tr><td class="px" style="background-color:${TILE};padding:22px 40px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-        <td class="stack" align="center" width="50%" style="width:50%;padding:4px 0;font:12px/18px ${SANS};color:#42536e;letter-spacing:0.6px;"><strong>Since 1992</strong><br>Trusted for 30+ years</td>
-        <td class="stack" align="center" width="50%" style="width:50%;padding:4px 0;font:12px/18px ${SANS};color:#42536e;letter-spacing:0.6px;"><strong>Carefully packed</strong><br>Delivered nationwide</td>
-      </tr></table>
     </td></tr>
     <tr><td class="px" align="center" style="background-color:${NAVY};padding:36px 40px;">
       <p style="margin:0 0 12px;font:900 28px/34px ${HEAVY};color:#ffffff;letter-spacing:-0.6px;text-transform:uppercase;">Real brands.<br><span style="color:${ORANGE};">Surplus prices.</span></p>
