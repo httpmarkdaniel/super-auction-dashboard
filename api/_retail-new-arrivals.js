@@ -152,9 +152,6 @@ function prettyDate(date) {
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-PH", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 }
 
-export function subjectFor(category, date) {
-  return `New arrivals in ${titleCase(category)} - ${prettyDate(date)}`;
-}
 
 function tile(item) {
   if (!item) return `<td width="50%" style="padding:8px;"></td>`;
@@ -207,41 +204,123 @@ ${extra} more ${cat} item${extra === 1 ? " was" : "s were"} added that day: ${SI
   };
 }
 
+// ---------- catalog layout (user, 2026-12-10: "make it look like it isn't
+// AI generated") ----------
+// Reads like a store's own catalog mail: left-aligned, no card boxes, no
+// button on every tile, one orange accent, real product names tidied
+// (ALL-CAPS words and dimension tokens normalised, the "Used" tag pulled out
+// as a condition line).
+
+const pesoShort = (n) => {
+  const v = Number(n) || 0;
+  return "&#8369;" + v.toLocaleString("en-PH", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+};
+
+export function cleanName(raw) {
+  let name = String(raw || "").replace(/\s+/g, " ").trim();
+  const used = /\bused\b/i.test(name);
+  name = name
+    .replace(/\s*\bused\b\s*/gi, " ")
+    .replace(/([A-Za-z]{3,})(\d)/g, "$1 $2") // Desk140x60 -> Desk 140x60
+    .replace(/\s+/g, " ")
+    .trim()
+    .split(" ")
+    .map((w) => {
+      if (/\d/.test(w)) return w.toLowerCase(); // 150X60X75CM -> 150x60x75cm
+      if (w.length > 3 && w === w.toUpperCase() && /[A-Z]/.test(w)) return w.charAt(0) + w.slice(1).toLowerCase();
+      return w;
+    })
+    .join(" ");
+  return { name: name.charAt(0).toUpperCase() + name.slice(1), condition: used ? "Used" : "" };
+}
+
+function storesLine(items) {
+  const stores = [...new Set(items.map((it) => storeLabel(it.store)))];
+  if (stores.length <= 2) return stores.join(" and ");
+  return `${stores.slice(0, -1).join(", ")} and ${stores[stores.length - 1]}`;
+}
+
+function catalogCell(item) {
+  if (!item) return `<td width="50%" style="padding:0 0 28px;"></td>`;
+  const { name, condition } = cleanName(item.name);
+  const meta = [condition, storeLabel(item.store)].filter(Boolean).join(" &middot; ");
+  return `<td width="50%" valign="top" style="padding:0 10px 28px;">
+    <!-- Fixed 4:3 frame so rows line up: taller photos are cropped, never stretched. -->
+    <div style="width:100%;max-width:250px;height:188px;max-height:188px;overflow:hidden;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td height="188" valign="middle" style="height:188px;"><a href="${esc(item.url)}" style="text-decoration:none;"><img src="${esc(item.image)}" alt="${esc(name)}" width="250" style="display:block;width:100%;max-width:250px;height:auto;border:0;"></a></td></tr></table></div>
+    <p style="margin:12px 0 0;font:400 14px/20px Arial,Helvetica,sans-serif;color:#1f2933;"><a href="${esc(item.url)}" style="color:#1f2933;text-decoration:none;">${esc(name)}</a></p>
+    <p style="margin:6px 0 0;font:700 15px/20px Arial,Helvetica,sans-serif;color:#0b2a5b;">${pesoShort(item.price)}</p>
+    <p style="margin:2px 0 0;font:400 12px/18px Arial,Helvetica,sans-serif;color:#7b8794;">${meta}</p>
+    <p style="margin:8px 0 0;font:400 13px/18px Arial,Helvetica,sans-serif;"><a href="${esc(item.url)}" style="color:#0b2a5b;text-decoration:underline;">See details</a></p>
+  </td>`;
+}
+
+export function subjectFor(category, date, count) {
+  const cat = titleCase(category);
+  return count ? `${count} new in ${cat} at HMR` : `New in ${cat} at HMR - ${prettyDate(date)}`;
+}
+
 // One email for one category. `unsubscribeUrl` goes in the footer.
 export function renderEmail({ category, items, date, unsubscribeUrl }) {
   const shown = items.slice(0, MAX_ITEMS);
   const cat = titleCase(category);
+  const extra = items.length - shown.length;
   const rows = [];
-  for (let i = 0; i < shown.length; i += 2) rows.push(`<tr>${tile(shown[i])}${tile(shown[i + 1])}</tr>`);
-  const more =
-    items.length > shown.length
-      ? `<tr><td style="padding:8px 24px 0;font:400 14px/1.5 Arial,Helvetica,sans-serif;color:#374151;">${items.length - shown.length} more ${esc(cat)} item${items.length - shown.length === 1 ? "" : "s"} were added today. <a href="${SITE}" style="color:#0b2a5b;font-weight:600;">Browse hmr.ph</a></td></tr>`
-      : "";
+  for (let i = 0; i < shown.length; i += 2) rows.push(`<tr>${catalogCell(shown[i])}${catalogCell(shown[i + 1])}</tr>`);
+  const sans = "Arial,Helvetica,sans-serif";
 
   return `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(subjectFor(category, date))}</title></head>
-<body style="margin:0;padding:0;background:#f3f4f6;">
-<div style="display:none;max-height:0;overflow:hidden;">${items.length} new ${esc(cat)} item${items.length === 1 ? "" : "s"} added on ${esc(prettyDate(date))}.</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;">
-<tr><td align="center" style="padding:24px 12px;">
-  <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:10px;">
-    <tr><td style="padding:20px 24px;border-bottom:3px solid #f97316;">
-      <a href="${SITE}"><img src="${LOGO_URL}" alt="HMR" height="36" style="display:block;height:36px;border:0;"></a>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(subjectFor(category, date, items.length))}</title></head>
+<body style="margin:0;padding:0;background:#ffffff;">
+<div style="display:none;max-height:0;overflow:hidden;">${items.length} ${esc(cat)} item${items.length === 1 ? "" : "s"} barcoded on ${esc(prettyDate(date))}, listed on hmr.ph.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;">
+<tr><td align="center" style="padding:0 12px;">
+  <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;">
+    <tr><td style="padding:28px 0 18px;border-bottom:1px solid #e4e7eb;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td valign="middle"><a href="${SITE}"><img src="${LOGO_URL}" alt="HMR" height="30" style="display:block;height:30px;border:0;"></a></td>
+        <td valign="middle" align="right" style="font:400 12px/16px ${sans};color:#7b8794;">
+          <a href="${SITE}" style="color:#52606d;text-decoration:none;">Shop online</a>&nbsp;&nbsp;&nbsp;<a href="${SITE}/store-list" style="color:#52606d;text-decoration:none;">Stores</a>
+        </td>
+      </tr></table>
     </td></tr>
-    <tr><td style="padding:24px 24px 4px;font:700 22px/1.3 Arial,Helvetica,sans-serif;color:#0b2a5b;">New arrivals in ${esc(cat)}</td></tr>
-    <tr><td style="padding:0 24px 12px;font:400 14px/1.5 Arial,Helvetica,sans-serif;color:#374151;">
-      Items added to HMR stores on ${esc(prettyDate(date))}, now available on hmr.ph.
+    <tr><td style="padding:30px 0 6px;font:400 12px/16px ${sans};color:#f97316;letter-spacing:1px;text-transform:uppercase;">${esc(prettyDate(date))}</td></tr>
+    <tr><td style="padding:0 0 10px;font:400 28px/34px Georgia,'Times New Roman',serif;color:#0b2a5b;">New in ${esc(cat)}</td></tr>
+    <tr><td style="padding:0 0 26px;font:400 15px/23px ${sans};color:#3e4c59;">
+      ${items.length} item${items.length === 1 ? " was" : "s were"} barcoded at ${esc(storesLine(items))} and ${items.length === 1 ? "is" : "are"} now listed on hmr.ph. Most are single units, so listings close once sold.
     </td></tr>
-    <tr><td style="padding:0 16px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows.join("")}</table>
+    <tr><td style="padding:0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 -10px;">${rows.join("")}</table>
     </td></tr>
-    ${more}
-    <tr><td style="padding:24px;font:400 12px/1.6 Arial,Helvetica,sans-serif;color:#6b7280;border-top:1px solid #e5e7eb;">
-      You are receiving this email because you purchased ${esc(cat)} items at HMR.<br>
-      <a href="${esc(unsubscribeUrl)}" style="color:#6b7280;">Unsubscribe from new arrival emails</a>
+    ${extra > 0 ? `<tr><td style="padding:4px 0 30px;border-top:1px solid #e4e7eb;">
+      <p style="margin:22px 0 14px;font:400 15px/22px ${sans};color:#3e4c59;">${extra} more ${esc(cat)} item${extra === 1 ? " is" : "s are"} on the site.</p>
+      <a href="${SITE}" style="display:inline-block;background:#f97316;color:#ffffff;font:700 14px/1 ${sans};text-decoration:none;padding:13px 22px;border-radius:3px;">Browse hmr.ph</a>
+    </td></tr>` : ""}
+    <tr><td style="padding:22px 0 36px;border-top:1px solid #e4e7eb;font:400 12px/19px ${sans};color:#7b8794;">
+      HMR Philippines &middot; <a href="${SITE}" style="color:#7b8794;">hmr.ph</a><br>
+      Prices are as listed on hmr.ph on the day this email was sent and may change.<br>
+      You are receiving this because you have bought ${esc(cat)} items from HMR. <a href="${esc(unsubscribeUrl)}" style="color:#7b8794;">Unsubscribe</a>
     </td></tr>
   </table>
 </td></tr>
 </table>
 </body></html>`;
+}
+
+// Plain-text part for renderEmail.
+export function renderText({ category, items, date, unsubscribeUrl }) {
+  const shown = items.slice(0, MAX_ITEMS);
+  const cat = titleCase(category);
+  const extra = items.length - shown.length;
+  const lines = shown.map((it) => {
+    const { name, condition } = cleanName(it.name);
+    const price = "PHP " + Number(it.price).toLocaleString("en-PH", { maximumFractionDigits: 2 });
+    return `${name}\n${price}${condition ? " - " + condition : ""} - ${storeLabel(it.store)}\n${it.url}`;
+  });
+  return [
+    `New in ${cat} - ${prettyDate(date)}`,
+    `${items.length} item${items.length === 1 ? " was" : "s were"} barcoded at ${storesLine(items).replace(/&amp;/g, "&")} and ${items.length === 1 ? "is" : "are"} now listed on hmr.ph.`,
+    lines.join("\n\n"),
+    extra > 0 ? `${extra} more on ${SITE}` : "",
+    `HMR Philippines - hmr.ph\nUnsubscribe: ${unsubscribeUrl}`,
+  ].filter(Boolean).join("\n\n");
 }
