@@ -5,6 +5,7 @@ import { BIDDER_IDENTITY_CTES } from "./_bidderIdentity.js";
 import { STATUS_PRIORITY_SQL, APPROVAL_PRIORITY_SQL } from "./_lotStatus.js";
 import { pickBucketGrain, enumerateBuckets, zeroFillBuckets, normalizeBucketKey } from "./_bucketing.js";
 import { handleAuctionResultEmail, handleAuctionPublishedEmail } from "./_auction-result-email.js";
+import { handleRetailNewArrivals } from "./_retail-new-arrivals-send.js";
 
 const client = createClient({
   url: process.env.CLICKHOUSE_HOST,
@@ -161,6 +162,8 @@ export default async function handler(req, res) {
   // Automated "Initial Auction Result" email data (n8n) — see api/_auction-result-email.js.
   if (req.query.type === "auction-result-email") return handleAuctionResultEmail(req, res);
   if (req.query.type === "auction-published-email") return handleAuctionPublishedEmail(req, res);
+  // Retail "New Arrivals" daily email: 7 PM cron sender + unsubscribe — see api/_retail-new-arrivals-send.js.
+  if (req.query.type === "retail-new-arrivals") return handleRetailNewArrivals(req, res, client);
   try {
     const { from, to, store = "", category = "", type = "summary", compareFrom = "", compareTo = "", preset = "" } = req.query;
 

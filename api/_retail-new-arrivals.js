@@ -371,7 +371,7 @@ export function renderText({ category, items, date, unsubscribeUrl }) {
   return [
     `New Arrivals - ${prettyDate(date)}`,
     lines.join("\n\n"),
-    `Browse hmr.ph: ${SITE}`,
+    `Shop all new arrivals: ${SITE}/search/offers/new-arrivals`,
     `HMR Philippines - hmr.ph\nPrices are as listed on hmr.ph on the day this email was sent and may change.\nYou are receiving this because you have bought ${cat} items from HMR. Unsubscribe: ${unsubscribeUrl}`,
   ].filter(Boolean).join("\n\n");
 }
