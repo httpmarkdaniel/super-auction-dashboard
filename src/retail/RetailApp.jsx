@@ -10,6 +10,7 @@ import CustomerSegments from "./pages/CustomerSegments";
 import TopProducts from "./pages/TopProducts";
 import Stocks from "./pages/Stocks";
 import Methodology from "./pages/Methodology";
+import NewArrivalsEmail from "./pages/NewArrivalsEmail";
 import DateRangePicker from "./components/DateRangePicker";
 import { SEGMENTS } from "./segments";
 import { defaultDateRange } from "./dateRange";
@@ -25,6 +26,7 @@ const PAGES = {
   customerSegments: CustomerSegments,
   topProducts: TopProducts,
   stocks: Stocks,
+  newArrivalsEmail: NewArrivalsEmail,
   methodology: Methodology,
 };
 
@@ -51,6 +53,7 @@ const PAGE_META = {
   customerSegments: { title: "Customer (3R)", lead: "New, retained and reactivated customers and the sales they bring." },
   topProducts: { title: "Top Products", lead: "Best-selling products for the period." },
   stocks: { title: "Stocks", lead: "Stock on hand across the stores." },
+  newArrivalsEmail: { title: "New Arrivals Email", lead: "How the Tue/Thu/Sat New Arrivals email performs, one row per category." },
   methodology: { title: "Methodology & Data Notes", lead: "How every number on this dashboard is calculated." },
 };
 const GROUP_BY_KEY = Object.fromEntries(NAV_GROUPS.flatMap((g) => g.items.map((it) => [it.key, g.label])));

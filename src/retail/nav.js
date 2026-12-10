@@ -17,6 +17,7 @@ export const NAV_GROUPS = [
       { key: "customerSegments", label: "Customer (3R)" },
       { key: "topProducts", label: "Top Products" },
       { key: "stocks", label: "Stocks" },
+      { key: "newArrivalsEmail", label: "New Arrivals Email" },
       { key: "methodology", label: "Methodology" },
     ],
   },

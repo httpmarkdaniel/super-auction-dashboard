@@ -117,7 +117,10 @@ async function sendBatch(messages, idempotencyKey) {
       },
       body: JSON.stringify(messages),
     });
-    if (res.ok) return { ok: true };
+    if (res.ok) {
+      const json = await res.json().catch(() => ({}));
+      return { ok: true, ids: (json.data || []).map((d) => d.id) };
+    }
     if (res.status === 429 || res.status >= 500) {
       await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
       continue;
@@ -172,18 +175,131 @@ export async function runNewArrivals(client, { date = manilaToday(), mode = proc
   };
   await writeRun(date, mode, summary);
 
+  const log = []; // { id, c: category } per email sent, for the tracking report
   for (let i = 0; i < jobs.length; i += BATCH) {
     const chunk = jobs.slice(i, i + BATCH);
     const messages = chunk.map((j) => buildMessage({ ...j, items: byCat.get(j.category).slice(0, MAX_ITEMS), date, mode }));
     const key = `retail-na-${mode}-${date}-${i / BATCH}${force || mode === "test" ? "-f" + Date.now() : ""}`;
     const r = await sendBatch(messages, key);
-    if (r.ok) summary.sent += chunk.length;
+    if (r.ok) {
+      summary.sent += chunk.length;
+      chunk.forEach((j, k) => r.ids[k] && log.push({ id: r.ids[k], c: j.category }));
+    }
     else summary.failed.push({ batch: i / BATCH, count: chunk.length, status: r.status, error: r.error });
     await new Promise((res) => setTimeout(res, 600)); // stay under Resend's request rate
   }
   summary.finished = new Date().toISOString();
   await writeRun(date, mode, summary);
+  await putJson(`na-runs/${date}-${mode}-emails.json`, log);
   return summary;
+}
+
+// ---------------------------------------------------------------------------
+// Tracking report (user, 2026-12-10: "consolidate all per categories ... all
+// 'laptops' sent for the whole december will appear as one entity only").
+// Every send stores the Resend id + category of each email it sent
+// (na-runs/<date>-<mode>-emails.json). The report adds up Resend's own
+// per-email metrics (GET /emails/metrics, email_id filter, 100 ids a call)
+// per category over any date range. Metrics per send are snapshotted to
+// na-metrics/<date>-<mode>.json and refreshed while the send is under 30
+// days old (opens/clicks keep coming in; Resend may also drop old data
+// after its retention window, so the snapshot is what's kept).
+// Opens only count if open tracking is on for hmr.ph in Resend (it was OFF
+// on 2026-12-10; clicks are on).
+const METRICS = ["sent", "delivered", "unique_opened", "unique_clicked", "bounced", "complained"];
+const REFRESH_MS = 6 * 3600e3;
+
+async function putJson(path, data) {
+  await put(path, JSON.stringify(data), { access: "private", contentType: "application/json", addRandomSuffix: false, allowOverwrite: true });
+}
+async function getJson(path) {
+  try {
+    const blob = await get(path, { access: "private", useCache: false });
+    return blob && blob.statusCode === 200 ? JSON.parse(await new Response(blob.stream).text()) : null;
+  } catch {
+    return null;
+  }
+}
+
+// Resend metrics for up to 100 email ids, one row per email.
+async function resendMetrics(ids, startDate) {
+  const qs = new URLSearchParams({ start_date: startDate, dimensions: "email", metrics: METRICS.join(","), email_id: ids.join(",") });
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await fetch(`https://api.resend.com/emails/metrics?${qs}`, { headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}` } });
+    if (res.ok) return res.json();
+    if (res.status === 429 || res.status >= 500) { await new Promise((r) => setTimeout(r, 1200 * (attempt + 1))); continue; }
+    throw new Error(`Resend metrics ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  }
+  throw new Error("Resend metrics rate limited");
+}
+
+const rowId = (row) => row.email_id || row.id || row.email?.id || row.email;
+
+async function runMetrics(date, mode) {
+  const snapPath = `na-metrics/${date}-${mode}.json`;
+  const snap = await getJson(snapPath);
+  const age = Date.now() - new Date(date + "T11:00:00Z").getTime();
+  if (snap && (age > 30 * 86400e3 || Date.now() - new Date(snap.fetchedAt).getTime() < REFRESH_MS)) return snap;
+  const log = await getJson(`na-runs/${date}-${mode}-emails.json`);
+  if (!log?.length) return snap || { fetchedAt: new Date().toISOString(), perCat: {} };
+  const catOf = new Map(log.map((e) => [e.id, e.c]));
+  const perCat = {};
+  for (const e of log) perCat[e.c] ||= { emails: 0, ...Object.fromEntries(METRICS.map((m) => [m, 0])) };
+  for (const e of log) perCat[e.c].emails++;
+  try {
+    for (let i = 0; i < log.length; i += 100) {
+      const json = await resendMetrics(log.slice(i, i + 100).map((e) => e.id), date);
+      for (const row of json.data || []) {
+        const c = catOf.get(rowId(row));
+        if (!c) continue;
+        for (const m of METRICS) perCat[c][m] += Number(row[m]) || 0;
+      }
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  } catch (err) {
+    if (snap) return { ...snap, stale: String(err.message || err) };
+    throw err;
+  }
+  const out = { fetchedAt: new Date().toISOString(), perCat };
+  await putJson(snapPath, out);
+  return out;
+}
+
+export async function newArrivalsReport({ from, to, mode = "live" }) {
+  const runs = [];
+  let cursor;
+  do {
+    const page = await list({ prefix: "na-runs/", cursor, limit: 1000 });
+    for (const b of page.blobs) {
+      const m = b.pathname.match(/^na-runs\/(\d{4}-\d{2}-\d{2})-(live|pilot|test)-emails\.json$/);
+      if (m && m[2] === mode && m[1] >= from && m[1] <= to) runs.push(m[1]);
+    }
+    cursor = page.hasMore ? page.cursor : undefined;
+  } while (cursor);
+  runs.sort();
+
+  const cats = {};
+  const sends = [];
+  const notes = [];
+  for (const date of runs) {
+    const snap = await runMetrics(date, mode);
+    if (snap.stale) notes.push(`${date}: showing saved numbers (${snap.stale})`);
+    let emails = 0;
+    for (const [c, v] of Object.entries(snap.perCat)) {
+      const t = (cats[c] ||= { category: c, sends: 0, emails: 0, ...Object.fromEntries(METRICS.map((m) => [m, 0])) });
+      t.sends++;
+      t.emails += v.emails;
+      emails += v.emails;
+      for (const m of METRICS) t[m] += v[m];
+    }
+    sends.push({ date, emails, fetchedAt: snap.fetchedAt });
+  }
+  const rows = Object.values(cats).sort((a, b) => b.emails - a.emails);
+  const totals = rows.reduce((t, r) => {
+    for (const k of ["emails", ...METRICS]) t[k] += r[k];
+    return t;
+  }, { emails: 0, ...Object.fromEntries(METRICS.map((m) => [m, 0])) });
+  return { from, to, mode, sends, rows, totals, notes };
 }
 
 async function recordUnsubscribe(email) {
@@ -214,6 +330,14 @@ export async function handleRetailNewArrivals(req, res, client) {
       return res.status(200).send(page("Unsubscribe", `<p style="font-size:18px;font-weight:bold;margin:0 0 10px;">Unsubscribe from New Arrivals?</p><p style="font-size:14px;line-height:21px;color:#42536e;margin:0 0 22px;">${email.replace(/[<>&"]/g, "")} will stop receiving the daily New Arrivals email.</p><form method="post" action="${action_}"><button type="submit" style="background:#f9781e;color:#0a214a;border:0;border-radius:4px;padding:13px 28px;font-weight:bold;font-size:14px;cursor:pointer;">Unsubscribe</button></form>`));
     }
 
+    if (action === "report") {
+      // Aggregates only (no addresses), same openness as the other dashboard data.
+      const d = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : null);
+      const mode = ["live", "pilot", "test"].includes(req.query.mode) ? req.query.mode : "live";
+      const today = manilaToday();
+      return res.status(200).json(await newArrivalsReport({ from: d(req.query.from) || today.slice(0, 8) + "01", to: d(req.query.to) || today, mode }));
+    }
+
     if (!authorized(req)) return res.status(401).json({ error: "unauthorized" });
 
     if (action === "run") {
@@ -221,6 +345,11 @@ export async function handleRetailNewArrivals(req, res, client) {
       // Manual runs may pick pilot or test, never live.
       const mode = ["pilot", "test"].includes(req.query.mode) ? req.query.mode : undefined;
       return res.status(200).json(await runNewArrivals(client, { date, mode, force: req.query.force === "1" }));
+    }
+    if (action === "metrics-probe") {
+      // Diagnostic: raw Resend metrics for given email ids (comma list).
+      const ids = String(req.query.ids || "").split(",").filter(Boolean).slice(0, 100);
+      return res.status(200).json(await resendMetrics(ids, String(req.query.start || manilaToday())));
     }
     if (action === "status") {
       const date = String(req.query.date || manilaToday());
