@@ -350,8 +350,11 @@ export async function handleRetailNewArrivals(req, res, client) {
 
     if (action === "run") {
       const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || "")) ? req.query.date : undefined;
-      // Manual runs may pick pilot or test, never live.
-      const mode = ["pilot", "test"].includes(req.query.mode) ? req.query.mode : undefined;
+      // Manual runs may pick pilot or test; live only with confirm=live
+      // (user ordered the first live send by hand at 5 PM, 2026-12-10).
+      // A date already sent live is still refused (no force for live).
+      const mode = ["pilot", "test"].includes(req.query.mode) ? req.query.mode
+        : req.query.mode === "live" && req.query.confirm === "live" ? "live" : undefined;
       return res.status(200).json(await runNewArrivals(client, { date, mode, force: req.query.force === "1" }));
     }
     if (action === "metrics-probe") {
