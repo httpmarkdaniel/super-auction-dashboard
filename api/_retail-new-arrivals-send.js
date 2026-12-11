@@ -480,12 +480,14 @@ export async function backfillPeople(client, date, { months = 0, minLines = 1 } 
   }));
   await putJson(`na-runs/${date}-live-people.json`, { rule: { months, minLines, minItems: MIN_ITEMS, backfilled: new Date().toISOString() }, people });
 
-  const content = {};
+  // A rerun keeps what it already has and fetches only missing categories.
+  const content = (await getGz(`na-runs/${date}-live-content.json.gz`)) || {};
   for (const c of new Set(want.values())) {
+    if (content[c]) continue;
     const id = log.find((e) => e.c === c).id;
     const e = await resendGet(`/emails/${id}`).catch(() => null);
     if (e?.html) content[c] = { subject: e.subject || "", html: stripUnsub(e.html) };
-    await new Promise((res) => setTimeout(res, 250));
+    await new Promise((res) => setTimeout(res, 600)); // Resend allows a few requests a second
   }
   await putGz(`na-runs/${date}-live-content.json.gz`, content);
   return { date, logged: want.size, addressesFound: found.size, withCustomer: people.filter((p) => p.customerId).length, withReason: people.filter((p) => p.why).length, categoriesWithContent: Object.keys(content).length };
