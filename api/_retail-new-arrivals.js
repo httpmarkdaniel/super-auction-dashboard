@@ -119,29 +119,54 @@ export async function getNewArrivals(client, date, fromDate = date) {
 // category = the category on the most invoice lines (rows) of that customer,
 // ignoring quantity and amount (user, 2026-12-10). One row per email address
 // (lowercased); the customer who bought most recently with it wins.
-// Only customers who bought within the last `months` months (user,
-// 2026-12-10: "limit it to customers who bought something in the last
-// 12-24 months"). Set by env NA_RECENCY_MONTHS.
-export async function getRecipients(client, categories, months = Number(process.env.NA_RECENCY_MONTHS) || 24) {
+// Only purchases in the last `months` months count, both for "bought
+// recently" and for working out the category (user, 2026-12-11: "last 24
+// months instead of all history"). Set by env NA_RECENCY_MONTHS.
+// The top category needs at least `minLines` invoice lines in that window
+// (user, 2026-12-11: "at least 2-3 lines in that category before they
+// count"). Set by env NA_MIN_LINES. Exact counts; a tie goes to the category
+// bought most recently.
+export async function getRecipients(
+  client,
+  categories,
+  months = Number(process.env.NA_RECENCY_MONTHS) || 24,
+  minLines = Math.max(1, Number(process.env.NA_MIN_LINES) || 2)
+) {
   if (!categories.length) return [];
   return query(
     client,
-    `SELECT lower(c_email) AS email,
+    `WITH lines AS (
+        SELECT customer_id, customer_name, customer_email, category_name, transaction_date
+        FROM xv3.mart_invoice_items
+        WHERE ${NAMED_WHERE}
+          AND transaction_date >= subtractMonths(now(), {months:UInt32})),
+      per_cat AS (
+        SELECT customer_id, category_name, count() AS n, max(transaction_date) AS cat_last
+        FROM lines
+        WHERE category_name IS NOT NULL AND category_name != ''
+        GROUP BY customer_id, category_name),
+      top AS (
+        SELECT customer_id,
+          argMax(category_name, (n, cat_last)) AS c_cat,
+          max(n) AS c_lines
+        FROM per_cat
+        GROUP BY customer_id),
+      who AS (
+        SELECT customer_id,
+          argMax(customer_name, transaction_date) AS c_name,
+          trim(argMax(customer_email, transaction_date)) AS c_email,
+          max(transaction_date) AS last_at
+        FROM lines
+        GROUP BY customer_id)
+     SELECT lower(c_email) AS email,
         argMax(c_name, last_at) AS name,
         argMax(c_cat, last_at) AS category
-     FROM (
-       SELECT customer_id,
-         argMax(customer_name, transaction_date) AS c_name,
-         trim(argMax(customer_email, transaction_date)) AS c_email,
-         topK(1)(category_name)[1] AS c_cat,
-         max(transaction_date) AS last_at
-       FROM xv3.mart_invoice_items
-       WHERE ${NAMED_WHERE}
-       GROUP BY customer_id)
+     FROM who
+     JOIN top ON top.customer_id = who.customer_id
      WHERE match(c_email, {re:String}) AND c_cat IN {cats:Array(String)}
-       AND last_at >= subtractMonths(now(), {months:UInt32})
+       AND c_lines >= {minLines:UInt32}
      GROUP BY lower(c_email)`,
-    { cats: categories, re: EMAIL_RE, months }
+    { cats: categories, re: EMAIL_RE, months, minLines }
   );
 }
 
