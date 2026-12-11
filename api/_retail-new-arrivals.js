@@ -160,7 +160,8 @@ export async function getRecipients(
         GROUP BY customer_id)
      SELECT lower(c_email) AS email,
         argMax(c_name, last_at) AS name,
-        argMax(c_cat, last_at) AS category
+        argMax(c_cat, last_at) AS category,
+        toString(argMax(who.customer_id, last_at)) AS customer_id
      FROM who
      JOIN top ON top.customer_id = who.customer_id
      WHERE match(c_email, {re:String}) AND c_cat IN {cats:Array(String)}
@@ -168,6 +169,75 @@ export async function getRecipients(
      GROUP BY lower(c_email)`,
     { cats: categories, re: EMAIL_RE, months, minLines }
   );
+}
+
+// Why each recipient got their category (user, 2026-12-11: the tracker should
+// show "all related details why those ppl belong to that category").
+// `people` = [{ customer_id, category }]; `months` = the purchase window the
+// rule used (0 = all history, the rule before 2026-12-11). Per customer:
+// total invoice lines, lines + last purchase in the sent category, its rank,
+// the top 3 categories, and the 5 most recent items bought in it.
+export async function getEvidence(client, people, months = 24) {
+  const ids = people.map((p) => String(p.customer_id)).filter((s) => /^\d+$/.test(s));
+  if (!ids.length) return new Map();
+  const cats = people.filter((p) => /^\d+$/.test(String(p.customer_id))).map((p) => p.category);
+  const window = months > 0 ? "AND transaction_date >= subtractMonths(now(), {months:UInt32})" : "";
+  const where = `${NAMED_WHERE} AND customer_id IN {ids:Array(Int64)} ${window}
+    AND category_name IS NOT NULL AND category_name != ''`;
+  const params = { ids: ids.map(Number), cats, months };
+  const [catRows, itemRows] = await Promise.all([
+    query(
+      client,
+      `SELECT toString(customer_id) AS id, category_name AS c, count() AS n,
+          toString(toDate(max(transaction_date))) AS last
+       FROM xv3.mart_invoice_items WHERE ${where}
+       GROUP BY customer_id, category_name`,
+      params
+    ),
+    query(
+      client,
+      `SELECT toString(customer_id) AS id, ifNull(product_name, item_description) AS name,
+          toString(toDate(transaction_date)) AS date, store_name AS store,
+          toFloat64(ifNull(invoice_item_sold_amount, 0)) AS amount
+       FROM xv3.mart_invoice_items
+       WHERE ${where} AND category_name = {cats:Array(String)}[indexOf({ids:Array(Int64)}, customer_id)]
+       ORDER BY transaction_date DESC
+       LIMIT 5 BY customer_id`,
+      params
+    ),
+  ]);
+  const byId = new Map();
+  for (const r of catRows) {
+    if (!byId.has(r.id)) byId.set(r.id, []);
+    byId.get(r.id).push({ c: r.c, n: Number(r.n), last: r.last });
+  }
+  const itemsById = new Map();
+  for (const r of itemRows) {
+    if (!itemsById.has(r.id)) itemsById.set(r.id, []);
+    itemsById.get(r.id).push({ name: String(r.name || "").trim(), date: r.date, store: r.store || "", amount: Number(r.amount) || 0 });
+  }
+  const out = new Map();
+  for (const p of people) {
+    const id = String(p.customer_id);
+    // Equal counts: the sent category first (a same-day tie the send broke by
+    // purchase time), then the most recent.
+    const list = (byId.get(id) || []).sort(
+      (a, b) => b.n - a.n || (b.c === p.category) - (a.c === p.category) || b.last.localeCompare(a.last)
+    );
+    const i = list.findIndex((x) => x.c === p.category);
+    out.set(id, {
+      months,
+      totalLines: list.reduce((s, x) => s + x.n, 0),
+      categoryLines: i >= 0 ? list[i].n : 0,
+      categoryLast: i >= 0 ? list[i].last : null,
+      rank: i >= 0 ? i + 1 : null,
+      tiedWith: i >= 0 ? list.filter((x, k) => k !== i && x.n === list[i].n).map((x) => x.c) : [],
+      categoriesBought: list.length,
+      top: list.slice(0, 3).map((x) => ({ category: x.c, lines: x.n, last: x.last })),
+      recentItems: itemsById.get(id) || [],
+    });
+  }
+  return out;
 }
 
 // ---------- rendering ----------

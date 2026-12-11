@@ -29,8 +29,9 @@
 // date never sends twice (force=1 overrides, pilot only).
 
 import crypto from "node:crypto";
+import zlib from "node:zlib";
 import { get, put, list } from "@vercel/blob";
-import { getNewArrivals, getRecipients, renderEmail, renderText, subjectFor, FROM, MAX_ITEMS } from "./_retail-new-arrivals.js";
+import { getNewArrivals, getRecipients, getEvidence, renderEmail, renderText, subjectFor, FROM, MAX_ITEMS } from "./_retail-new-arrivals.js";
 
 const PUBLIC_URL = (process.env.NA_PUBLIC_URL || "https://hmr-analytics.vercel.app").replace(/\/$/, "");
 const MIN_ITEMS = Math.max(1, Number(process.env.NA_MIN_ITEMS) || 1);
@@ -62,6 +63,18 @@ function authorized(req) {
   const s = process.env.CRON_SECRET;
   return Boolean(s) && req.headers.authorization === `Bearer ${s}`;
 }
+
+// Recipient lists and email previews carry customer names and addresses, so
+// they need a secret: NA_TRACKER_SECRET (held by the Live Command Center's
+// server, never the browser) or the cron secret.
+function trackerAuthorized(req) {
+  const s = process.env.NA_TRACKER_SECRET;
+  return authorized(req) || (Boolean(s) && req.headers.authorization === `Bearer ${s}`);
+}
+
+// Any unsubscribe link in a stored email becomes "#", so a preview can never
+// unsubscribe the person it was sent to.
+const stripUnsub = (html) => String(html || "").replace(/https?:\/\/[^"'\s<>]*action=unsubscribe[^"'\s<>]*/g, "#");
 
 async function unsubscribedSet() {
   const set = new Set();
@@ -181,7 +194,21 @@ export async function runNewArrivals(client, { date = manilaToday(), mode = proc
   };
   await writeRun(date, mode, summary);
 
+  // Why each live recipient got their category, worked out before sending so
+  // the tracker shows the reason as it was on the day (user, 2026-12-11). A
+  // failure here never stops the send.
+  const byEmail = new Map(recipients.map((r) => [r.email, r]));
+  let evidence = new Map();
+  if (mode === "live") {
+    try {
+      evidence = await getEvidence(client, recipients, Number(process.env.NA_RECENCY_MONTHS) || 24);
+    } catch (err) {
+      summary.evidenceError = String(err?.message || err);
+    }
+  }
+
   const log = []; // { id, c: category } per email sent, for the tracking report
+  const people = []; // live only: who got which email and why
   for (let i = 0; i < jobs.length; i += BATCH) {
     const chunk = jobs.slice(i, i + BATCH);
     const messages = chunk.map((j) => buildMessage({ ...j, items: byCat.get(j.category).slice(0, MAX_ITEMS), date, mode }));
@@ -189,7 +216,12 @@ export async function runNewArrivals(client, { date = manilaToday(), mode = proc
     const r = await sendBatch(messages, key);
     if (r.ok) {
       summary.sent += chunk.length;
-      chunk.forEach((j, k) => r.ids[k] && log.push({ id: r.ids[k], c: j.category }));
+      chunk.forEach((j, k) => {
+        if (!r.ids[k]) return;
+        log.push({ id: r.ids[k], c: j.category });
+        const who = byEmail.get(j.email) || {};
+        people.push({ id: r.ids[k], email: j.email, name: who.name || "", customerId: who.customer_id || "", category: j.category, why: evidence.get(String(who.customer_id)) || null });
+      });
     }
     else summary.failed.push({ batch: i / BATCH, count: chunk.length, status: r.status, error: r.error });
     await new Promise((res) => setTimeout(res, 600)); // stay under Resend's request rate
@@ -198,8 +230,37 @@ export async function runNewArrivals(client, { date = manilaToday(), mode = proc
   await writeRun(date, mode, summary);
   // Only real customer sends are tracked (user, 2026-12-10: pilot/test
   // emails "dont need to track that").
-  if (mode === "live") await putJson(`na-runs/${date}-${mode}-emails.json`, log);
+  if (mode === "live") {
+    await putJson(`na-runs/${date}-${mode}-emails.json`, log);
+    await putJson(`na-runs/${date}-${mode}-people.json`, { rule: ruleNow(), people });
+    // The email each category got, exactly as sent (unsubscribe link blanked).
+    const content = {};
+    for (const c of new Set(jobs.map((j) => j.category))) {
+      const items = byCat.get(c).slice(0, MAX_ITEMS);
+      content[c] = { subject: subjectFor(c, date, items), html: renderEmail({ category: c, items, date, unsubscribeUrl: "#" }) };
+    }
+    await putGz(`na-runs/${date}-${mode}-content.json.gz`, content);
+  }
   return summary;
+}
+
+const ruleNow = () => ({
+  months: Number(process.env.NA_RECENCY_MONTHS) || 24,
+  minLines: Math.max(1, Number(process.env.NA_MIN_LINES) || 2),
+  minItems: MIN_ITEMS,
+});
+
+async function putGz(path, data) {
+  await put(path, zlib.gzipSync(JSON.stringify(data)), { access: "private", contentType: "application/gzip", addRandomSuffix: false, allowOverwrite: true });
+}
+async function getGz(path) {
+  try {
+    const blob = await get(path, { access: "private", useCache: false });
+    if (!blob || blob.statusCode !== 200) return null;
+    return JSON.parse(zlib.gunzipSync(Buffer.from(await new Response(blob.stream).arrayBuffer())).toString("utf8"));
+  } catch {
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -247,13 +308,15 @@ async function runMetrics(date, mode) {
   const snapPath = `na-metrics/${date}-${mode}.json`;
   const snap = await getJson(snapPath);
   const age = Date.now() - new Date(date + "T11:00:00Z").getTime();
-  if (snap && (age > 30 * 86400e3 || Date.now() - new Date(snap.fetchedAt).getTime() < REFRESH_MS)) return snap;
+  // Snapshots from before per-person status was kept (2026-12-11) refresh once.
+  if (snap && (age > 30 * 86400e3 || (snap.perEmail && Date.now() - new Date(snap.fetchedAt).getTime() < REFRESH_MS))) return snap;
   const log = await getJson(`na-runs/${date}-${mode}-emails.json`);
   if (!log?.length) return snap || { fetchedAt: new Date().toISOString(), perCat: {} };
   const catOf = new Map(log.map((e) => [e.id, e.c]));
   const perCat = {};
   for (const e of log) perCat[e.c] ||= { emails: 0, ...Object.fromEntries(METRICS.map((m) => [m, 0])) };
   for (const e of log) perCat[e.c].emails++;
+  const perEmail = {}; // Resend id -> its own metrics, for the tracker's recipient list
   try {
     for (let i = 0; i < log.length; i += 100) {
       const json = await resendMetrics(log.slice(i, i + 100).map((e) => e.id), date);
@@ -261,6 +324,7 @@ async function runMetrics(date, mode) {
         const c = catOf.get(rowId(row));
         if (!c) continue;
         for (const m of METRICS) perCat[c][m] += Number(row[m]) || 0;
+        perEmail[rowId(row)] = Object.fromEntries(METRICS.map((m) => [m, Number(row[m]) || 0]));
       }
       await new Promise((r) => setTimeout(r, 300));
     }
@@ -268,7 +332,7 @@ async function runMetrics(date, mode) {
     if (snap) return { ...snap, stale: String(err.message || err) };
     throw err;
   }
-  const out = { fetchedAt: new Date().toISOString(), perCat };
+  const out = { fetchedAt: new Date().toISOString(), perCat, perEmail };
   await putJson(snapPath, out);
   return out;
 }
@@ -310,6 +374,123 @@ export async function newArrivalsReport({ from, to, mode = "live" }) {
   return { from, to, mode, sends, rows, totals, notes };
 }
 
+// ---------------------------------------------------------------------------
+// Recipient drill-down (user, 2026-12-11: clicking a category in the tracker
+// shows the recipients, why each belongs to that category, and the email
+// content). Each live send keeps na-runs/<date>-live-people.json (who, why,
+// Resend id) and na-runs/<date>-live-content.json.gz (each category's email).
+
+async function liveRunDates(from, to) {
+  const dates = [];
+  let cursor;
+  do {
+    const page = await list({ prefix: "na-runs/", cursor, limit: 1000 });
+    for (const b of page.blobs) {
+      const m = b.pathname.match(/^na-runs\/(\d{4}-\d{2}-\d{2})-live-emails\.json$/);
+      if (m && m[1] >= from && m[1] <= to) dates.push(m[1]);
+    }
+    cursor = page.hasMore ? page.cursor : undefined;
+  } while (cursor);
+  return dates.sort();
+}
+
+const statusOf = (m) =>
+  !m ? "sent" : m.complained ? "complained" : m.bounced ? "bounced" : m.unique_clicked ? "clicked" : m.unique_opened ? "opened" : m.delivered ? "delivered" : "sent";
+
+export async function categoryRecipients({ from, to, category }) {
+  const sends = [];
+  const rows = [];
+  for (const date of await liveRunDates(from, to)) {
+    const saved = await getJson(`na-runs/${date}-live-people.json`);
+    const log = await getJson(`na-runs/${date}-live-emails.json`);
+    const count = (log || []).filter((e) => e.c === category).length;
+    if (!count) continue;
+    const snap = await runMetrics(date, "live");
+    const content = await getGz(`na-runs/${date}-live-content.json.gz`);
+    sends.push({ date, emails: count, subject: content?.[category]?.subject || "", hasPreview: Boolean(content?.[category]), hasDetails: Boolean(saved), rule: saved?.rule || null });
+    for (const p of saved?.people || []) {
+      if (p.category !== category) continue;
+      const m = snap.perEmail?.[p.id];
+      rows.push({ date, email: p.email, name: p.name, customerId: p.customerId, status: statusOf(m), why: p.why });
+    }
+  }
+  return { from, to, category, sends, rows };
+}
+
+export async function emailPreview(date, category) {
+  const content = await getGz(`na-runs/${date}-live-content.json.gz`);
+  const c = content?.[category];
+  return c ? { date, category, subject: c.subject, html: stripUnsub(c.html) } : null;
+}
+
+async function resendGet(path) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const res = await fetch(`https://api.resend.com${path}`, { headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}` } });
+    if (res.ok) return res.json();
+    if (res.status === 429 || res.status >= 500) { await new Promise((r) => setTimeout(r, 1000 * (attempt + 1))); continue; }
+    throw new Error(`Resend ${path.split("?")[0]} ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  }
+  throw new Error("Resend rate limited");
+}
+
+// One-off for sends made before people/content were saved (the first live
+// send, 2026-12-10): addresses come back from Resend by email id, the email
+// content from one Resend email per category, and the reason is worked out
+// with the rule that send used (`months` 0 = all purchase history).
+export async function backfillPeople(client, date, { months = 0, minLines = 1 } = {}) {
+  const log = await getJson(`na-runs/${date}-live-emails.json`);
+  if (!log?.length) throw new Error(`no live send logged for ${date}`);
+  const want = new Map(log.map((e) => [e.id, e.c]));
+  const found = new Map(); // id -> address
+  const startMs = new Date(date + "T00:00:00+08:00").getTime();
+  let after = "";
+  for (let page = 0; page < 300 && found.size < want.size; page++) {
+    const json = await resendGet(`/emails?limit=100${after ? `&after=${after}` : ""}`);
+    const data = json.data || [];
+    for (const e of data) if (want.has(e.id)) found.set(e.id, String([].concat(e.to)[0] || "").toLowerCase());
+    if (!json.has_more || !data.length) break;
+    if (new Date(data[data.length - 1].created_at).getTime() < startMs) break;
+    after = data[data.length - 1].id;
+  }
+  for (const id of want.keys()) {
+    if (found.has(id)) continue;
+    const e = await resendGet(`/emails/${id}`).catch(() => null);
+    if (e) found.set(id, String([].concat(e.to)[0] || "").toLowerCase());
+  }
+
+  // Address -> customer, as that send picked them: the customer who bought
+  // most recently with it.
+  const emails = [...new Set(found.values())].filter(Boolean);
+  const r = await client.query({
+    query: `SELECT lower(trim(customer_email)) AS email, toString(argMax(customer_id, transaction_date)) AS customer_id,
+        argMax(customer_name, transaction_date) AS name
+      FROM xv3.mart_invoice_items
+      WHERE invoice_item_is_voided = 0 AND invoice_is_voided = 0 AND customer_id IS NOT NULL
+        AND lower(trim(customer_email)) IN {emails:Array(String)}
+      GROUP BY email`,
+    query_params: { emails },
+    format: "JSONEachRow",
+  });
+  const who = new Map((await r.json()).map((x) => [x.email, x]));
+  const peopleIn = [...found.entries()].map(([id, email]) => ({ id, email, category: want.get(id), customer_id: who.get(email)?.customer_id || "" }));
+  const evidence = await getEvidence(client, peopleIn.filter((p) => p.customer_id), months);
+  const people = peopleIn.map((p) => ({
+    id: p.id, email: p.email, name: who.get(p.email)?.name || "", customerId: p.customer_id, category: p.category,
+    why: evidence.get(String(p.customer_id)) || null,
+  }));
+  await putJson(`na-runs/${date}-live-people.json`, { rule: { months, minLines, minItems: MIN_ITEMS, backfilled: new Date().toISOString() }, people });
+
+  const content = {};
+  for (const c of new Set(want.values())) {
+    const id = log.find((e) => e.c === c).id;
+    const e = await resendGet(`/emails/${id}`).catch(() => null);
+    if (e?.html) content[c] = { subject: e.subject || "", html: stripUnsub(e.html) };
+    await new Promise((res) => setTimeout(res, 250));
+  }
+  await putGz(`na-runs/${date}-live-content.json.gz`, content);
+  return { date, logged: want.size, addressesFound: found.size, withCustomer: people.filter((p) => p.customerId).length, withReason: people.filter((p) => p.why).length, categoriesWithContent: Object.keys(content).length };
+}
+
 async function recordUnsubscribe(email) {
   await put(`na-unsub/${sha(email)}.json`, JSON.stringify({ at: new Date().toISOString() }), {
     access: "private", contentType: "application/json", addRandomSuffix: false, allowOverwrite: true,
@@ -344,6 +525,22 @@ export async function handleRetailNewArrivals(req, res, client) {
       const mode = "live";
       const today = manilaToday();
       return res.status(200).json(await newArrivalsReport({ from: d(req.query.from) || today.slice(0, 8) + "01", to: d(req.query.to) || today, mode }));
+    }
+
+    if (["recipients", "email-preview", "backfill-people"].includes(action)) {
+      if (!trackerAuthorized(req)) return res.status(401).json({ error: "unauthorized" });
+      const d = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : null);
+      const category = String(req.query.category || "");
+      if (action === "recipients") {
+        const today = manilaToday();
+        return res.status(200).json(await categoryRecipients({ from: d(req.query.from) || today.slice(0, 8) + "01", to: d(req.query.to) || today, category }));
+      }
+      if (!d(req.query.date)) return res.status(400).json({ error: "date required" });
+      if (action === "email-preview") {
+        const out = await emailPreview(d(req.query.date), category);
+        return out ? res.status(200).json(out) : res.status(404).json({ error: "no saved email for that send and category" });
+      }
+      return res.status(200).json(await backfillPeople(client, d(req.query.date)));
     }
 
     if (!authorized(req)) return res.status(401).json({ error: "unauthorized" });
