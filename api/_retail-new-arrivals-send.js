@@ -76,12 +76,13 @@ function trackerAuthorized(req) {
 // unsubscribe the person it was sent to.
 const stripUnsub = (html) => String(html || "").replace(/https?:\/\/[^"'\s<>]*action=unsubscribe[^"'\s<>]*/g, "#");
 
+// sha256(address) -> when they unsubscribed (the file's upload time).
 async function unsubscribedSet() {
-  const set = new Set();
+  const set = new Map();
   let cursor;
   do {
     const r = await list({ prefix: "na-unsub/", cursor, limit: 1000 });
-    for (const b of r.blobs) set.add(b.pathname.slice("na-unsub/".length).replace(/\.json$/, ""));
+    for (const b of r.blobs) set.set(b.pathname.slice("na-unsub/".length).replace(/\.json$/, ""), new Date(b.uploadedAt).toISOString());
     cursor = r.hasMore ? r.cursor : undefined;
   } while (cursor);
   return set;
@@ -353,7 +354,18 @@ export async function newArrivalsReport({ from, to, mode = "live" }) {
   const cats = {};
   const sends = [];
   const notes = [];
+  // Unsubscribed = people who got a category's email in the period and have
+  // since unsubscribed (user, 2026-12-11). Counted once per person.
+  const unsub = await unsubscribedSet();
+  const unsubByCat = {};
+  const unsubAll = new Set();
   for (const date of runs) {
+    const saved = await getJson(`na-runs/${date}-${mode}-people.json`);
+    for (const p of saved?.people || []) {
+      if (!unsub.has(sha(p.email))) continue;
+      (unsubByCat[p.category] ||= new Set()).add(p.email);
+      unsubAll.add(p.email);
+    }
     const snap = await runMetrics(date, mode);
     if (snap.stale) notes.push(`${date}: showing saved numbers (${snap.stale})`);
     let emails = 0;
@@ -367,10 +379,12 @@ export async function newArrivalsReport({ from, to, mode = "live" }) {
     sends.push({ date, emails, fetchedAt: snap.fetchedAt });
   }
   const rows = Object.values(cats).sort((a, b) => b.emails - a.emails);
+  for (const r of rows) r.unsubscribed = unsubByCat[r.category]?.size || 0;
   const totals = rows.reduce((t, r) => {
     for (const k of ["emails", ...METRICS]) t[k] += r[k];
     return t;
   }, { emails: 0, ...Object.fromEntries(METRICS.map((m) => [m, 0])) });
+  totals.unsubscribed = unsubAll.size;
   return { from, to, mode, sends, rows, totals, notes };
 }
 
@@ -400,6 +414,7 @@ const statusOf = (m) =>
 export async function categoryRecipients({ from, to, category }) {
   const sends = [];
   const rows = [];
+  const unsub = await unsubscribedSet();
   for (const date of await liveRunDates(from, to)) {
     const saved = await getJson(`na-runs/${date}-live-people.json`);
     const log = await getJson(`na-runs/${date}-live-emails.json`);
@@ -411,7 +426,7 @@ export async function categoryRecipients({ from, to, category }) {
     for (const p of saved?.people || []) {
       if (p.category !== category) continue;
       const m = snap.perEmail?.[p.id];
-      rows.push({ date, email: p.email, name: p.name, customerId: p.customerId, status: statusOf(m), why: p.why });
+      rows.push({ date, email: p.email, name: p.name, customerId: p.customerId, status: statusOf(m), unsubscribedAt: unsub.get(sha(p.email)) || null, why: p.why });
     }
   }
   return { from, to, category, sends, rows };
