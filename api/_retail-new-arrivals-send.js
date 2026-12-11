@@ -462,16 +462,16 @@ export async function backfillPeople(client, date, { months = 0, minLines = 1 } 
   // most recently with it.
   const emails = [...new Set(found.values())].filter(Boolean);
   const r = await client.query({
-    query: `SELECT lower(trim(customer_email)) AS email, toString(argMax(customer_id, transaction_date)) AS customer_id,
-        argMax(customer_name, transaction_date) AS name
+    query: `SELECT lower(trim(customer_email)) AS addr, toString(argMax(customer_id, transaction_date)) AS cid,
+        argMax(customer_name, transaction_date) AS cname
       FROM xv3.mart_invoice_items
       WHERE invoice_item_is_voided = 0 AND invoice_is_voided = 0 AND customer_id IS NOT NULL
         AND lower(trim(customer_email)) IN {emails:Array(String)}
-      GROUP BY email`,
+      GROUP BY addr`,
     query_params: { emails },
     format: "JSONEachRow",
   });
-  const who = new Map((await r.json()).map((x) => [x.email, x]));
+  const who = new Map((await r.json()).map((x) => [x.addr, { customer_id: x.cid, name: x.cname }]));
   const peopleIn = [...found.entries()].map(([id, email]) => ({ id, email, category: want.get(id), customer_id: who.get(email)?.customer_id || "" }));
   const evidence = await getEvidence(client, peopleIn.filter((p) => p.customer_id), months);
   const people = peopleIn.map((p) => ({
